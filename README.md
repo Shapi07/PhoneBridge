@@ -6,3 +6,4 @@ Connect. Share. Without Limits.
 - [ ] Потоковый обмен и история
 - [ ] Интерфейсы и управление доступом
 - [ ] Тесты и EXE
+11 tests passed including mobile authorization, byte ranges, restore and streaming.

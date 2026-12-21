@@ -1,0 +1,18 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>PhoneBridge</title><link rel="stylesheet" href="/web/style.css">
+<header><img src="/web/logo.svg" width="44" alt=""> PhoneBridge</header>
+<p>Your Files. Your Devices. Your Storage.</p>
+<small>Unencrypted HTTP · Trusted Wi-Fi only</small>
+<h2 id="status" role="status">Connect to PC</h2>
+<form id="pair"><input id="pin" placeholder="PIN" inputmode="numeric" required><button>Connect</button></form>
+<main hidden>
+<section><label>Send Files<input type="file" multiple id="files"></label><progress value="0" max="1"></progress><p id="rate"></p><button id="cancel" hidden>Cancel queue</button><div id="live"></div></section>
+<details open><summary>Receive Files</summary><div id="shared"></div></details>
+<details id="library" hidden><summary>My Storage</summary>
+<input id="search" type="search" placeholder="Search files"><select id="tags"></select>
+<button id="up">↑ Parent</button><button id="new">New folder</button><p id="path"></p>
+<div id="grid"></div><button id="prev">←</button><button id="next">→</button></details>
+<details><summary>Send Text</summary><textarea id="text" placeholder="Text or link"></textarea><button id="send">Send</button><div id="messages"></div></details>
+<details><summary>Session history</summary><div id="log"></div></details>
+<button id="bye">Disconnect</button></main>
+<dialog><button id="close">Close</button><div id="viewer"></div></dialog>
+<script src="/web/app.js"></script></html>
