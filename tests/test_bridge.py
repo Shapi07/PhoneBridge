@@ -1,7 +1,8 @@
 import pytest
 from fastapi.testclient import TestClient
-from core.server import Bridge
+
 from core.security import safe
+from core.server import Bridge
 
 
 @pytest.mark.parametrize(

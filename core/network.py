@@ -1,4 +1,6 @@
-import ipaddress, psutil
+import ipaddress
+
+import psutil
 
 
 def interfaces() -> dict:

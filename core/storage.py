@@ -1,5 +1,8 @@
+import os
+import shutil
+import uuid
 from pathlib import Path
-import os, uuid, shutil
+
 from core.security import safe
 from core.transfer import digest
 
@@ -21,6 +24,8 @@ def kind(p: Path) -> str:
 
 class Library:
     def __init__(self, root: Path, db):
+        if root.is_symlink() or root.is_junction() or root == Path(root.anchor):
+            raise ValueError("Select a dedicated local storage folder")
         root.mkdir(parents=True, exist_ok=True)
         self.root = root.resolve()
         self.db = db
@@ -40,6 +45,8 @@ class Library:
 
     def path(self, rel: str) -> Path:
         p = self.root
+        if p.is_symlink() or p.is_junction() or p.resolve() != p:
+            raise ValueError("Storage location changed")
         if rel == "":
             return p
         for name in rel.split("/"):

@@ -1,7 +1,8 @@
-from fastapi import Request, Response, HTTPException
+from fastapi import HTTPException, Request, Response
 from fastapi.responses import FileResponse
-from core.storage import kind
+
 from core.media import inspect_media
+from core.storage import kind
 
 
 def mount(b, auth):

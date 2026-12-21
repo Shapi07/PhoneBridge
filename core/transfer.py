@@ -1,5 +1,10 @@
-import asyncio, hashlib, time, shutil, tempfile
+import asyncio
+import hashlib
+import shutil
+import tempfile
+import time
 from pathlib import Path
+
 import aiofiles
 from fastapi import HTTPException
 
@@ -63,7 +68,7 @@ class Transfer:
             ) as f:
                 tmp = Path(f.name)
             async with aiofiles.open(tmp, "wb") as out:
-                async with asyncio.timeout(None) as timer:
+                async with asyncio.timeout(60) as timer:
                     async for chunk in request.stream():
                         timer.reschedule(asyncio.get_running_loop().time() + 60)
                         self.check()

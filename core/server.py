@@ -1,12 +1,18 @@
-import asyncio, time, secrets, socket, ipaddress
+import asyncio
+import ipaddress
+import secrets
+import socket
+import time
 from pathlib import Path
-from urllib.parse import quote, parse_qs
-from fastapi import FastAPI, Request, HTTPException, WebSocket, WebSocketDisconnect
-from fastapi.responses import StreamingResponse, FileResponse
+from urllib.parse import parse_qs, quote
+
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from core.transfer import Transfer
-from core.security import safe
+
 from core.network import interfaces
+from core.security import safe
+from core.transfer import Transfer
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 
@@ -121,8 +127,8 @@ class Bridge:
             return key
 
         if self.db:
-            from core.storage import Library
             from core.mobile import mount
+            from core.storage import Library
 
             self.lib = Library(self.folder, self.db)
             mount(self, auth)
@@ -166,6 +172,7 @@ class Bridge:
 
         @app.post("/text")
         async def message(r: Request):
+            auth(r)
             value = await small(r)
             key = auth(r)
             self.messages.append(self.devices[key]["name"] + " · " + value)
