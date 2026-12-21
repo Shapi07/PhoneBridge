@@ -1,10 +1,24 @@
+import hashlib
 import os
 import shutil
+import threading
+import time
 import uuid
 from pathlib import Path
 
+import pywintypes
+import win32file
+
 from core.security import safe
 from core.transfer import digest
+
+
+def long_path(p):
+    if len(str(p)) < 220 or str(p).startswith("\\\\?\\"):
+        return p
+    if str(p).startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + str(p)[2:])
+    return Path("\\\\?\\" + str(p))
 
 
 def kind(p: Path) -> str:
@@ -29,6 +43,11 @@ class Library:
         root.mkdir(parents=True, exist_ok=True)
         self.root = root.resolve()
         self.db = db
+        self.handles = {}
+        self.mutex = threading.RLock()
+        self.stamps = {}
+        scope = hashlib.sha256(str(self.root).lower().encode()).hexdigest()[:16]
+        self.recovery = db.path.parent / "Recovery" / scope / "PhoneBridge Backup"
         self.bin = self.root / ".bin"
         if self.bin.is_symlink() or self.bin.is_junction():
             raise ValueError("Unsafe recycle bin")
@@ -36,12 +55,61 @@ class Library:
         for schema in (
             "tags(path,tag,primary key(path,tag))",
             "trash(id primary key,path)",
+            "retention(id primary key,removed real)",
             "hashes(path primary key,stamp,hash)",
             "albums(name primary key,cover)",
             "usage(day primary key,size)",
             "backups(date,destination,count)",
         ):
             db.query("create table if not exists " + schema)
+        db.query("insert or ignore into retention select id, ? from trash", time.time())
+
+    def release(self, path=None):
+        with self.mutex:
+            for p in list(self.handles):
+                if path is None or p.is_relative_to(path):
+                    self.handles.pop(p).Close()
+
+    def hold(self, p):
+        with self.mutex:
+            if p not in self.handles:
+                self.handles[p] = win32file.CreateFile(
+                    str(p),
+                    win32file.GENERIC_READ,
+                    win32file.FILE_SHARE_READ | win32file.FILE_SHARE_WRITE,
+                    None,
+                    win32file.OPEN_EXISTING,
+                    win32file.FILE_FLAG_BACKUP_SEMANTICS,
+                    None,
+                )
+
+    def protect(self):
+        if self.recovery.resolve() != self.recovery or self.recovery.is_relative_to(
+            self.root
+        ):
+            raise ValueError("Unsafe recovery location")
+        self.recovery.mkdir(parents=True, exist_ok=True)
+        self.hold(self.root)
+        self.hold(self.bin)
+        for ident, _ in self.bin_rows():
+            item = self.bin / ident
+            self.hold(item)
+            if item.is_dir() and not item.is_junction() and not item.is_symlink():
+                for folder, dirs, files in os.walk(item):
+                    dirs[:] = [d for d in dirs if not (Path(folder) / d).is_junction()]
+                    for name in files:
+                        child = Path(folder) / name
+                        if not child.is_symlink():
+                            self.hold(child)
+        failed = []
+        for p in self.scan():
+            try:
+                self.hold(p)
+            except pywintypes.error:
+                failed.append(p)
+        self.backup(self.recovery, automatic=True)
+        if failed:
+            raise OSError(f"Cannot protect {len(failed)} files: {failed[0]}")
 
     def path(self, rel: str) -> Path:
         p = self.root
@@ -87,7 +155,19 @@ class Library:
     def move(self, p, q):
         if q.exists():
             raise FileExistsError(q.name)
-        p.rename(q)
+        with self.mutex:
+            locked = [x for x in self.handles if x.is_relative_to(p)]
+            self.release(p)
+            try:
+                p.rename(q)
+            except OSError:
+                for x in locked:
+                    self.hold(x)
+                raise
+            for x in locked:
+                self.hold(q / x.relative_to(p))
+            if self.handles:
+                self.hold(q)
         for table, col in (("tags", "path"), ("albums", "cover")):
             self.db.query(
                 f"update or replace {table} set {col}=?||substr({col},?) where {col}=? or instr({col},?)=1",
@@ -99,7 +179,10 @@ class Library:
         return q
 
     def trash(self, p):
+        if self.path(self.rel(p)) != p or p == self.root:
+            raise ValueError("Invalid selection")
         ident = uuid.uuid4().hex
+        self.db.query("insert into retention values(?,?)", ident, time.time())
         self.db.query("insert into trash values(?,?)", ident, str(p))
         self.move(p, self.bin / ident)
 
@@ -107,14 +190,39 @@ class Library:
         return [
             (i, p)
             for i, p in self.db.query("select * from trash")
-            if (self.bin / i).exists()
+            if len(i) == 32 and i.isalnum() and (self.bin / i).exists()
         ]
+
+    def purge(self):
+        expired = dict(
+            self.db.query(
+                "select * from retention where removed <= ?", time.time() - 30 * 86400
+            )
+        )
+        count = 0
+        with self.mutex:
+            for i, _ in self.bin_rows():
+                if i not in expired:
+                    continue
+                p = self.bin / i
+                if self.bin.resolve() != self.bin or p.is_symlink() or p.is_junction():
+                    raise ValueError("Unsafe recycle bin")
+                self.release(p)
+                if p.is_dir():
+                    shutil.rmtree(p)
+                else:
+                    p.unlink()
+                self.db.query("delete from trash where id=?", i)
+                self.db.query("delete from retention where id=?", i)
+                count += 1
+        return count
 
     def restore(self, i):
         q = self.path(self.rel(Path(dict(self.bin_rows())[i])))
         q.parent.mkdir(parents=True, exist_ok=True)
         self.move(self.bin / i, q)
         self.db.query("delete from trash where id=?", i)
+        self.db.query("delete from retention where id=?", i)
 
     def duplicates(self):
         sizes = {}
@@ -135,7 +243,7 @@ class Library:
                 groups.setdefault(h, []).append(p)
         return [g for g in groups.values() if len(g) > 1]
 
-    def backup(self, dest, restore=False):
+    def backup(self, dest, restore=False, automatic=False):
         dest = dest.resolve()
         if dest.is_relative_to(self.root) or self.root.is_relative_to(dest):
             raise ValueError("Choose a separate folder")
@@ -150,21 +258,44 @@ class Library:
             )
             if not q.resolve().is_relative_to(self.root if restore else dest):
                 raise ValueError("Link refused")
-            if q.exists() and (restore or digest(p) == digest(q)):
+            q = long_path(q)
+            if restore and q.exists():
+                continue
+            if automatic:
+                stamp = (p.stat().st_size, p.stat().st_mtime_ns)
+                if q.exists() and self.stamps.get(p) == (stamp, q.stat().st_mtime_ns):
+                    continue
+                if shutil.disk_usage(self.db.path.parent).free < stamp[0] + 1024**3:
+                    raise OSError("Low disk space for PhoneBridge backup")
+            if q.exists() and digest(p) == digest(q):
+                if automatic:
+                    self.stamps[p] = (stamp, q.stat().st_mtime_ns)
                 continue
             q.parent.mkdir(exist_ok=True, parents=True)
             tmp = q.with_name(uuid.uuid4().hex + ".part")
             try:
                 shutil.copy2(p, tmp)
                 if digest(p) != digest(tmp):
-                    raise IOError("SHA-256 mismatch")
+                    raise OSError("SHA-256 mismatch")
+                if automatic and q.exists():
+                    version = long_path(
+                        dest.parent / "Versions" / uuid.uuid4().hex / self.rel(p)
+                    )
+                    version.parent.mkdir(exist_ok=True, parents=True)
+                    shutil.copy2(q, version)
+                    if digest(version) != digest(q):
+                        raise OSError("Backup version verification failed")
                 if restore:
                     tmp.rename(q)
                 else:
                     tmp.replace(q)
+                if automatic:
+                    self.stamps[p] = (stamp, q.stat().st_mtime_ns)
                 count += 1
             finally:
                 tmp.unlink(missing_ok=True)
+        if automatic and not count:
+            return 0
         self.db.query(
             "insert into backups values(datetime('now','localtime'),?,?)",
             ("Restore " if restore else "Backup ") + str(dest),

@@ -7,9 +7,9 @@ using System.Windows.Forms;
 using System.Diagnostics;
 using System.Globalization;
 [assembly: AssemblyTitle("PhoneBridge Setup")]
-[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyVersion("1.2.1.0")]
 class Setup {
-    const string Title = "PhoneBridge 1.1.0";
+    const string Title = "PhoneBridge 1.2.1";
     static string Text(string en,string ru,string kk) {
         string lang=CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
         return lang=="ru"?ru:lang=="kk"?kk:en;
@@ -37,10 +37,11 @@ class Setup {
         AppContext.SetSwitch("Switch.System.IO.UseLegacyPathHandling",false);
         AppContext.SetSwitch("Switch.System.IO.BlockLongPaths",false);
         bool test=args.Length==2 && args[0]=="--test-install";
+        bool quiet=args.Length==1 && args[0]=="--install-current-user";
         try {
             string home=test?Path.GetFullPath(args[1]):Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"Programs","PhoneBridge");
-            string dest=Path.Combine(home,"1.1.0");
-            if(!test && MessageBox.Show(Text("Install for this user and add a Start menu shortcut?","Установить для текущего пользователя и добавить ярлык в меню «Пуск»?","Осы пайдаланушы үшін орнатып, Бастау мәзіріне таңбаша қосу керек пе?")+"\n\n"+dest,Title,MessageBoxButtons.OKCancel)!=DialogResult.OK)return 0;
+            string dest=Path.Combine(home,"1.2.1");
+            if(!test && !quiet && MessageBox.Show(Text("Install for this user and add a Start menu shortcut?","Установить для текущего пользователя и добавить ярлык в меню «Пуск»?","Осы пайдаланушы үшін орнатып, Бастау мәзіріне таңбаша қосу керек пе?")+"\n\n"+dest,Title,MessageBoxButtons.OKCancel)!=DialogResult.OK)return 0;
             if(Directory.Exists(dest))throw new IOException(Text("Already installed","Уже установлено","Орнатылған")+"\n"+dest);
             string stage=Path.Combine(home,Guid.NewGuid().ToString("N").Substring(0,12));
             Directory.CreateDirectory(stage);
@@ -54,11 +55,11 @@ class Setup {
             shortcut.WorkingDirectory=dest;
             shortcut.IconLocation=exe+",0";
             shortcut.Save();
-            if(MessageBox.Show(Text("Launch PhoneBridge?","Запустить PhoneBridge?","PhoneBridge іске қосылсын ба?"),Title,MessageBoxButtons.YesNo)==DialogResult.Yes)Process.Start(exe);
+            if(!quiet && MessageBox.Show(Text("Launch PhoneBridge?","Запустить PhoneBridge?","PhoneBridge іске қосылсын ба?"),Title,MessageBoxButtons.YesNo)==DialogResult.Yes)Process.Start(exe);
             return 0;
         } catch(Exception e) {
             if(test)Console.Error.WriteLine(e.ToString());
-            if(!test)MessageBox.Show(e.Message,Title,MessageBoxButtons.OK,MessageBoxIcon.Error);
+            if(!test && !quiet)MessageBox.Show(e.Message,Title,MessageBoxButtons.OK,MessageBoxIcon.Error);
             return 1;
         }
     }

@@ -9,9 +9,23 @@ async function post(url,body){
  return r.json()
 }
 window.onunhandledrejection=e=>alert(e.reason)
-async function pair(code){
+let retry
+async function pair(code=''){
+ clearTimeout(retry)
  key=code
- try{key=await post('pair')}catch(e){$('#status').textContent=t('Check PIN or retry later');return}
+ $('#pair').hidden=true
+ try{key=await post('pair')}catch(e){
+   key=''
+   $('#pair').hidden=false
+   if(e instanceof TypeError){
+     $('#status').textContent=t('PC offline')
+     $('#pair').hidden=true
+     retry=setTimeout(()=>pair(code),7000)
+     return
+   }
+   if(code)$('#status').textContent=t('Check PIN or retry later')
+   return
+ }
  $('#pair').hidden=true
  $('#status').textContent=t('Waiting for PC approval…')
  connect()
@@ -21,8 +35,10 @@ function connect(){
  ws.onopen=()=>ws.send(key)
  ws.onclose=e=>{
  if(ws!==socket)return
+ pins.disconnected()
  $('main').hidden=true
  $('#status').textContent=t('Disconnected')
+ if(e.code===4002){signedOut();return}
  if(e.code===4001||!key){location.reload();return}
  setTimeout(connect,2000)
  }
@@ -47,13 +63,22 @@ function connect(){
  $('#shared').replaceChildren(...Object.entries(d.files).map(([id,name])=>{
  const a=el('a','↓ '+name)
  a.href='/get/'+enc(id)+'/'+enc(name);a.download=name
- a.onclick=()=>log('↓ '+name+t(' · requested'));return a}))
+ a.onclick=()=>log('↓ '+name+t(' · requested'));const row=el('div');row.append(a,pins.button({share:id,name}));return row}))
  }
  last=d
+ pins.connected(d.storage)
  }
 }
 $('#pair').onsubmit=e=>{e.preventDefault();pair($('#pin').value)}
-$('#bye').onclick=async()=>{await post('bye');location.reload()}
+function signedOut(){
+ location.replace('/?signed-out')
+}
+$('#bye').onclick=async()=>{
+ const old=socket
+ socket=null
+ old.close()
+ try{await post('bye')}finally{signedOut()}
+}
 $('#send').onclick=async()=>{await post('text',$('#text').value);$('#text').value=''}
 $('#cancel').onclick=()=>{stop=true;job?.abort()}
 async function upload(files){
@@ -151,7 +176,7 @@ async function list(n=0){
  $('#viewer').replaceChildren(v);$('dialog').showModal?$('dialog').showModal():$('dialog').setAttribute('open','')
  };tile.append(btn)
  }
- let a=el('a','↓ '+name);a.href=url+'&save=true';tile.append(a)
+ let a=el('a','↓ '+name);a.href=url+'&save=true';tile.append(a,pins.button({path,name}))
  }
  return tile
  }))
@@ -163,4 +188,7 @@ $('#up').onclick=()=>{folder=folder.split('/').slice(0,-1).join('/');list()}
 $('#prev').onclick=()=>list(page-1);$('#next').onclick=()=>list(page+1)
 $('#new').onclick=async()=>{let n=prompt(t('Folder name'));if(n){await post('mkdir?path='+enc(folder?folder+'/'+n:n));list()}}
 $('#search').oninput=$('#tags').onchange=()=>list()
-if(location.hash){let code=location.hash.slice(1);history.replaceState(null,'','/');pair(code)}
+pins.init()
+const code=location.search==='?signed-out'?'signed-out':location.hash.slice(1)
+history.replaceState(null,'','/')
+if(code==='signed-out')$('#pair').hidden=false;else pair(code)

@@ -35,6 +35,7 @@ pyqtgraph==0.14.0
 PySide6_Addons==6.12.1
 PySide6_Essentials==6.12.1
 pytest==9.2.0
+pywin32==312
 pywin32-ctypes==0.2.3
 qrcode==8.3.1
 ruff==0.17.8

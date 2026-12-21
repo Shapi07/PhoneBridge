@@ -45,6 +45,12 @@ class Transfer:
         if status == "OK":
             self.device["count"] += 1
             self.device["bytes"] += self.done
+            if self.b.db and self.device.get("device_id"):
+                self.b.db.query(
+                    "UPDATE saved_devices SET files=files+1,bytes=bytes+? WHERE id=?",
+                    self.done,
+                    self.device["device_id"],
+                )
         if self.b.db:
             self.b.db.query(
                 "insert into history values(datetime('now','localtime'),?,?,?,?,?,?,?,?,?)",

@@ -1,6 +1,18 @@
 from PySide6.QtWidgets import QAbstractButton, QLabel, QLineEdit, QPlainTextEdit
 
-strings = """Start Connection|Подключить|Қосу
+strings = """Approval required|Нужно подтверждение|Растау қажет
+Protected for 30 days|Корзина защищена от очистки 30 дней|Себет 30 күн бойы тазалаудан қорғалған
+Clear older than 30 days|Очистить старше 30 дней|30 күннен асқандарды жою
+Permanently delete items older than 30 days?|Удалить навсегда файлы старше 30 дней из корзины?|Себеттегі 30 күннен асқан файлдарды біржола жою керек пе?
+Open automatic backups|Открыть резервные копии|Сақтық көшірмелерді ашу
+4G/5G · Connect both devices to Tailscale, then select Tailscale above.|4G/5G · Подключите оба устройства к Tailscale и выберите Tailscale в списке выше.|4G/5G · Екі құрылғыны да Tailscale желісіне қосып, жоғарыдағы тізімнен Tailscale таңдаңыз.
+HTTP is unencrypted and disables automatic login on Wi-Fi. Continue?|HTTP не шифрует данные. Автовход по Wi-Fi отключится. Продолжить?|HTTP деректерді шифрламайды. Wi-Fi арқылы автоматты кіру өшеді. Жалғастыру керек пе?
+Phone offline access · Open My Storage on your phone and save files over HTTPS. For HTTP, use Downloads.|Офлайн на телефоне · По HTTPS выберите файлы в разделе «Хранилище». По HTTP скачайте их в «Файлы».|Телефонда офлайн · HTTPS арқылы «Қойма» бөлімінде файлдарды сақтаңыз. HTTP үшін файлдарды жүктеп алыңыз.
+Transfer only|Только обмен|Тек алмасу
+Saved devices · Automatic connection|Сохранённые устройства · Автоподключение|Сақталған құрылғылар · Автоматты қосылу
+Forget device|Забыть устройство|Құрылғыны ұмыту
+Forget this device and disconnect its sessions?|Забыть устройство и отключить все его сеансы?|Құрылғыны ұмытып, барлық сеанстарын ажырату керек пе?
+Start Connection|Подключить|Қосу
 Stop Connection|Остановить|Тоқтату
 Devices|Устройства|Құрылғылар
 Select files|Выбрать файлы|Файлдарды таңдау

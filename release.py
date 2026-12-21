@@ -15,12 +15,12 @@ def checksum(path):
 
 
 def package():
-    root = Path("dist/1.1.0").resolve()
+    root = Path("dist/1.2.1").resolve()
     folder = root / "PhoneBridge"
-    archive = root / "PhoneBridge-1.1.0-win64.zip"
-    setup = root / "PhoneBridge-Setup-1.1.0.exe"
+    archive = root / "PhoneBridge-1.2.1-win64.zip"
+    setup = root / "PhoneBridge-Setup-1.2.1.exe"
     if not os.environ.get("REUSE_ZIP"):
-        for name in ["README.md", "LICENSE"]:
+        for name in ["README.md", "README.kk.md", "README.ru.md", "LICENSE", "THIRD_PARTY.md"]:
             shutil.copy2(name, folder / name)
         with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED, compresslevel=3) as z:
             for p in sorted(folder.rglob("*")):
@@ -57,7 +57,7 @@ def package():
         )
         if result.returncode:
             raise RuntimeError(result.stderr.decode(errors="replace"))
-        installed = Path(tmp) / "1.1.0"
+        installed = Path(tmp) / "1.2.1"
         for p in folder.rglob("*"):
             if p.is_file() and checksum(p) != checksum(
                 installed / p.relative_to(folder)

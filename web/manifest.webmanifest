@@ -1,0 +1,9 @@
+{
+  "id": "/", "name": "PhoneBridge", "short_name": "PhoneBridge",
+  "start_url": "/", "scope": "/", "display": "standalone",
+  "background_color": "#0a0e17", "theme_color": "#131b2b",
+  "icons": [
+    {"src":"/web/icon192.png","type":"image/png","sizes":"192x192"},
+    {"src":"/web/icon512.png","type":"image/png","sizes":"512x512"}
+  ]
+}

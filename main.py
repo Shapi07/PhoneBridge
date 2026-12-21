@@ -22,7 +22,7 @@ from PySide6.QtWidgets import (
     QSystemTrayIcon,
 )
 
-from core.network import interfaces
+from core.network import interfaces, mobile
 from core.server import WEB, Bridge
 from core.storage import Library
 from core.tls import identity
@@ -68,7 +68,7 @@ class Window(QMainWindow):
 
     def __init__(self, data: Path, auto=True):
         super().__init__()
-        self.setWindowTitle("PhoneBridge 1.1.0")
+        self.setWindowTitle("PhoneBridge 1.2.1")
         self.setWindowIcon(QIcon(str(WEB / "logo.svg")))
         self.resize(1190, 820)
         self.setMinimumSize(860, 640)
@@ -115,7 +115,7 @@ class Window(QMainWindow):
                 box(
                     row(brand, label("PhoneBridge", "title")),
                     self.nav,
-                    label("  v1.1.0", "muted"),
+                    label("  v1.2.1", "muted"),
                 ),
                 box(
                     self.head,
@@ -139,8 +139,32 @@ class Window(QMainWindow):
         self.timer.start(850)
         self.previous = None
         self.pending = 0
+        self.guard_job = None
+        self.guard_error = ""
+        self.guard_timer = QTimer(self)
+        self.guard_timer.timeout.connect(self.protect_storage)
         if auto:
+            self.guard_timer.start(15000)
+            self.protect_storage()
             self.start()
+
+    def protect_storage(self):
+        if (
+            not self.b
+            and mobile(self.ip)
+            and self.error.startswith("Network")
+            and self.ip in interfaces()
+        ):
+            self.start()
+        if self.guard_job:
+            if not self.guard_job.done():
+                return
+            error = self.guard_job.exception()
+            if error and self.guard_error != str(error):
+                self.tray.showMessage("PhoneBridge · Backup", str(error))
+            self.guard_error = str(error) if error else ""
+        if not self.cfg.get("unavailable"):
+            self.guard_job = self.pool.submit(self.lib.protect)
 
     def style_ui(self):
         self.setStyleSheet(theme(self.cfg.get("theme") == "Light"))
@@ -218,7 +242,7 @@ class Window(QMainWindow):
             self.render()
             return
         port = self.cfg.get("port", 8765)
-        tls = self.cfg.get("tls", False)
+        tls = mobile(self.ip) or self.cfg.get("tls", True)
         options = {}
         if tls:
             cert, key, _ = identity(self.db.path.parent, self.ip)
@@ -347,6 +371,7 @@ class Window(QMainWindow):
             self.hide()
 
     def closeEvent(self, e):
+        self.guard_timer.stop()
         self.vault.lock()
         self.timer.stop()
         self.tick = None
@@ -355,6 +380,7 @@ class Window(QMainWindow):
             self.server.should_exit = True
             self.thread.join(5)
         self.pool.shutdown(wait=True, cancel_futures=True)
+        self.lib.release()
         self.tray.hide()
         e.accept()
 
@@ -393,6 +419,8 @@ if __name__ == "__main__":
 
                 ca = identity(w.db.path.parent, w.ip)[2]
                 ctx = ssl.create_default_context(cadata=ca.read_bytes())
+                w.db.save({"pin": "397156"})
+                assert w.db.settings()["pin"] == "397156"
                 w.vault.unlock("ephemeral smoke test")
                 item = w.vault.add(WEB / "index.html")
                 w.vault.export(item, Path(tmp.name) / "export.html")

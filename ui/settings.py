@@ -5,7 +5,7 @@ from pathlib import Path
 
 from PySide6.QtWidgets import QCheckBox, QFileDialog, QLineEdit, QSpinBox
 
-from core.network import interfaces
+from core.network import interfaces, mobile
 from core.storage import Library
 from translations.labels import tr
 from ui.common import box, button, combo, label, row, yes
@@ -15,7 +15,10 @@ def settings(w):
     cfg = w.cfg
     lang = combo(["English", "Русский", "Қазақша"], cfg.get("lang", "English"))
     light = combo([tr(w, "Dark"), tr(w, "Light")], tr(w, cfg.get("theme", "Dark")))
-    ip = combo(list(interfaces()), w.ip)
+    ip = combo([])
+    for address in interfaces():
+        ip.addItem(("Tailscale · 4G/5G · " if mobile(address) else "") + address, address)
+    ip.setCurrentIndex(ip.findData(w.ip))
     port = QSpinBox()
     port.setRange(1024, 65535)
     port.setValue(cfg.get("port", 8765))
@@ -31,7 +34,16 @@ def settings(w):
             path.setText(str(Path(dest) / "PhoneBridge Storage"))
 
     tls = QCheckBox("HTTPS")
-    tls.setChecked(cfg.get("tls", False))
+    tls.setChecked(cfg.get("tls", True))
+
+    def network_changed():
+        vpn = mobile(ip.currentData())
+        if vpn:
+            tls.setChecked(True)
+        tls.setEnabled(not vpn)
+
+    ip.currentIndexChanged.connect(network_changed)
+    network_changed()
 
     def export_ca():
         import hashlib
@@ -40,7 +52,9 @@ def settings(w):
 
         from core.tls import identity
 
-        _, _, ca = identity(w.db.path.parent, ip.currentText())
+        if not ip.currentData():
+            raise ValueError("Select an available network")
+        _, _, ca = identity(w.db.path.parent, ip.currentData())
         out = QFileDialog.getSaveFileName(
             w, "Export certificate", "PhoneBridge.cer", "Certificate (*.cer)"
         )[0]
@@ -57,6 +71,8 @@ def settings(w):
         checks[name].setChecked(cfg.get(name, name == "Notifications"))
 
     def save(reset=False):
+        if not reset and ip.currentData() not in interfaces():
+            raise ValueError("Select an available network")
         if (
             not reset
             and pin.text()
@@ -67,6 +83,15 @@ def settings(w):
             )
         ):
             raise ValueError(tr(w, "Use six digits"))
+        if (
+            not reset
+            and not tls.isChecked()
+            and not yes(
+                w,
+                "HTTP is unencrypted and disables automatic login on Wi-Fi. Continue?",
+            )
+        ):
+            return
         new = (
             {}
             if reset
@@ -74,7 +99,7 @@ def settings(w):
                 tls=tls.isChecked(),
                 lang=lang.currentText(),
                 theme=["Dark", "Light"][light.currentIndex()],
-                ip=ip.currentText(),
+                ip=ip.currentData(),
                 port=port.value(),
                 pin=pin.text(),
                 root=path.text(),
@@ -113,7 +138,14 @@ def settings(w):
         w.stop()
         w.db.save(new)
         w.cfg = new
+        old = w.lib
+        if w.guard_job and not w.guard_job.done():
+            w.guard_job.add_done_callback(lambda _: old.release())
+        else:
+            old.release()
         w.lib = lib
+        if w.guard_timer.isActive():
+            w.protect_storage()
         w.ip = new.get("ip", next(iter(interfaces())))
         w.style_ui()
         w.nav.setCurrentRow(0)
@@ -126,6 +158,7 @@ def settings(w):
         button("Choose disk / folder", choose),
         row(tls, button("Export certificate", export_ca)),
         row(label("Network"), ip, label("Port"), port),
+        label("4G/5G · Connect both devices to Tailscale, then select Tailscale above.", "muted"),
         row(label("Optional PIN · stored locally"), pin),
         *checks.values(),
         label(

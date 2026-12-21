@@ -70,9 +70,9 @@ def dashboard(w):
     return box(
         label(
             "HTTPS · TLS"
-            if w.cfg.get("tls")
+            if w.cfg.get("tls", True)
             else "HTTP is unencrypted. Use trusted Wi-Fi only.",
-            "card" if w.cfg.get("tls") else "warning",
+            "card" if w.cfg.get("tls", True) else "warning",
         ),
         row(
             qr,
@@ -87,6 +87,10 @@ def dashboard(w):
                     button("Devices", lambda: w.nav.setCurrentRow(9)),
                 ),
             ),
+        ),
+        label(
+            "Phone offline access · Open My Storage on your phone and save files over HTTPS. For HTTP, use Downloads.",
+            "muted",
         ),
         label("＋    Drop files here to share with all approved devices", "drop"),
         button("Select files", w.pick, True),
@@ -157,12 +161,64 @@ def send(w):
 
 def devices(w):
     b = w.b
+    saved = QListWidget()
+    saved.setObjectName("savedDevices")
+    previous = None
+
+    def refresh():
+        nonlocal previous
+        rows = w.db.saved_devices()
+        if previous == rows:
+            return
+        previous = rows
+        current = saved.currentItem()
+        selected = current.data(Qt.UserRole) if current else None
+        saved.clear()
+        for ident, name, kind, ip, stamp, storage, count, total in rows:
+            saved.addItem(
+                f"{name} ({kind})   ·   {tr(w, 'Approval required' if storage is None else ('Storage' if storage else 'Transfer only'))}   ·   {ip}   ·   {stamp}   ·   {count} {tr(w, 'files')}   {size(total)}"
+            )
+            item = saved.item(saved.count() - 1)
+            item.setData(Qt.UserRole, ident)
+            if selected == ident:
+                saved.setCurrentItem(item)
+        rename.setEnabled(saved.currentItem() is not None)
+        forget.setEnabled(saved.currentItem() is not None)
+
+    def change(remove=False):
+        item = saved.currentItem()
+        if not item:
+            return
+        ident = item.data(Qt.UserRole)
+        owner = b or w.db
+        if remove:
+            if yes(w, "Forget this device and disconnect its sessions?"):
+                owner.forget_device(ident)
+        else:
+            name = next(r[1] for r in previous if r[0] == ident)
+            new = ask(w, "Device name", name)
+            if new:
+                owner.rename_device(ident, new)
+        refresh()
+
+    rename = button("Rename", change)
+    forget = button("Forget device", lambda: change(True))
+    saved.currentItemChanged.connect(
+        lambda item, _: [btn.setEnabled(item is not None) for btn in (rename, forget)]
+    )
+    refresh()
+    panel = box(
+        label("Saved devices · Automatic connection", "muted"),
+        saved,
+        row(rename, forget),
+    )
     if not b:
-        return button("Start Connection", w.start, True)
+        return box(button("Start Connection", w.start, True), panel)
     items = QListWidget()
     keys = []
 
     def tick():
+        refresh()
         old = keys[items.currentRow()] if items.currentRow() >= 0 else ""
         keys[:] = list(b.devices)
         items.clear()
@@ -195,17 +251,15 @@ def devices(w):
             ):
                 return
 
-            d.update(
-                allowed=True,
-                storage=a == "Allow storage",
-                expires=time.monotonic() + 3600,
-            )
-            b.rotate()
+            b.approve(k, a == "Allow storage")
         elif a == "Rename":
-            d["name"] = ask(w, "Device name", d["name"]) or d["name"]
+            b.rename_device(
+                d["device_id"], ask(w, "Device name", d["name"]) or d["name"]
+            )
         else:
             if a == "Block":
                 b.blocked.add(d["ip"])
+                b.forget_device(d["device_id"])
             b.devices.pop(k, None)
         tick()
 
@@ -230,4 +284,5 @@ def devices(w):
                 )
             )
         ),
+        panel,
     )

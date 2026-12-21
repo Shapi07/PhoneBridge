@@ -77,22 +77,22 @@ def trash(w):
 
     def act(empty=False):
         if empty:
-            if not yes(w, "Permanently delete everything in Recycle Bin?"):
+            if not yes(w, "Permanently delete items older than 30 days?"):
                 return
-            for i, _ in lib.bin_rows():
-                p = lib.bin / i
-                if p.is_dir():
-                    shutil.rmtree(p)
-                else:
-                    p.unlink()
-                w.db.query("delete from trash where id=?", i)
+            lib.purge()
         else:
             for i in t.selectionModel().selectedRows():
                 lib.restore(t.item(i.row(), 0).text())
         w.render()
 
     return box(
-        t, row(button("Restore", act, True), button("Empty bin", lambda: act(True)))
+        label("Protected for 30 days", "muted"),
+        t,
+        row(
+            button("Restore", act, True),
+            button("Clear older than 30 days", lambda: act(True)),
+        ),
+        button("Open automatic backups", lambda: w.location(lib.recovery)),
     )
 
 

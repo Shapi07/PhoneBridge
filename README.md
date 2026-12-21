@@ -1,111 +1,68 @@
-# PhoneBridge 1.1.0 для Windows x64
+<p align="center"><img src="web/icon192.png" alt="PhoneBridge" width="88"></p>
+<h1 align="center">PhoneBridge</h1>
+<p align="center"><strong>Keep files on your Windows PC. Open them from your phone.</strong></p>
+<p align="center"><a href="README.md">English</a> · <a href="README.kk.md">Қазақша</a> · <a href="README.ru.md">Русский</a></p>
+<p align="center">Windows x64 &nbsp; · &nbsp; Python 3.12 &nbsp; · &nbsp; PySide6 + FastAPI &nbsp; · &nbsp; <a href="LICENSE">MIT</a></p>
 
-**Your Files. Your Devices. Your Storage.**
+---
 
-Локальное хранилище и обмен файлами между ПК и браузером. Программа работает без регистрации, интернета и облака. Установка зависимостей и сборка из исходников требуют доступа к пакетам.
+Send a video to your laptop, browse an album from your phone or save a folder before a flight. PhoneBridge runs on Windows and opens in your mobile browser. Local transfers need no cloud account.
 
-## Что изменилось в 1.1.0
+> **Which version should I use?** This guide covers the code on `main` (1.2.1 with additional fixes). The [Windows releases](https://github.com/Shapi07/PhoneBridge/releases) are older. Run from source for folder downloads, Tailscale support and deletion protection.
 
-### Установка
+## Choose how to connect
 
-Выберите один вариант из раздела Assets приватного релиза.
+| Where you are | What you need | What you can open |
+| --- | --- | --- |
+| At home | Both devices on the same trusted Wi-Fi | Shared files or the full library, depending on approval |
+| Away on 4G or 5G | [Tailscale](https://tailscale.com/download) connected on both devices | The same library while the PC is awake |
+| PC asleep or off | A folder saved to the phone beforehand | Copies in the same browser profile |
 
-- Запустите PhoneBridge-Setup-1.1.0.exe. Установщик для Windows x64 проверяет встроенный архив, распаковывает программу в `%LOCALAPPDATA%\Programs\PhoneBridge\1.1.0` и добавляет ярлык в меню «Пуск». Повторную установку поверх существующей папки он блокирует. Для удаления закройте приложение, отключите его автозапуск, удалите этот каталог версии и ярлык. Каталог данных хранится отдельно.
-- Либо распакуйте PhoneBridge-1.1.0-win64.zip целиком в новую папку и запустите PhoneBridge.exe. Не отделяйте от него папку _internal.
+## Run on Windows
 
-Перед обновлением завершите 1.0.0. Существующие настройки и библиотека используются повторно. Если ранее был включён автозапуск, отключите его в старой версии и включите в новой. Установщик и EXE без цифровой подписи. SHA256SUMS.txt содержит контрольные суммы обеих сборок.
-
-### HTTPS и сертификат
-
-По умолчанию сохранён HTTP для совместимости. Перед передачей личных данных настройте HTTPS.
-
-1. В Settings выберите реальный IPv4 Wi-Fi адаптера, включите HTTPS и нажмите Export certificate. Сохраните публичный PhoneBridge.cer под новым именем. Оставьте окно с отпечатком SHA-256 открытым для сверки.
-2. Передайте сертификат на телефон по доверенному каналу. Перед установкой сверьте отпечаток с показанным на ПК. Устанавливайте только собственный проверенный сертификат. Не переносите private.pem и не делитесь им.
-3. Установите сертификат как доверенный на клиенте. На iPhone для вручную установленного профиля может потребоваться включить полное доверие в настройках доверия сертификатам. Если корпоративный профиль не разрешает доверие, обратитесь к администратору. Не обходите предупреждения браузера.
-4. Примените настройки ПК и отсканируйте новый QR. Убедитесь, что открывается https и браузер проверяет сертификат без предупреждений. Проверяйте адрес перед каждым подключением.
-5. При смене IP или обновлении сертификата повторите экспорт и проверку. Удалите с телефона ранее установленные сертификаты, которые больше не нужны.
-
-Для каждого IP создаётся отдельный издатель. Закрытый ключ издателя не записывается на диск. Сертификат сервера действует 180 дней. Ключ сервера находится на ПК в каталоге данных приложения. Защищайте доступ к своей учётной записи Windows.
-
-### Продолжение передачи
-
-Телефон отправляет файлы блоками до 4 МиБ. Пауза вступает в силу между блоками. После сетевой ошибки браузер пробует продолжить автоматически. Если вкладка закрылась или сессия истекла, подключитесь заново, откройте ту же папку и повторно выберите тот же файл. Клиент снова прочитает файл для расчёта SHA-256. Сервер проверит имя, размер и хеш и сообщит смещение. Итоговая проверка SHA-256 на диске обязательна. При несовпадении повреждённая загрузка отклоняется.
-
-Незавершённые загрузки лежат рядом с назначением в скрытых от медиатеки файлах .pb-*.part. При повторном обращении к той же передаче через 24 часа бездействия приложение начнёт заново. Полной автоматической очистки бесхозных фрагментов нет. При необходимости удаляйте их вручную после остановки сервера. Для загрузок с ПК доступны HTTP Range, фактическое продолжение зависит от менеджера скачиваний браузера.
-
-### Private Vault
-
-Сейф хранится на этом ПК в `%LOCALAPPDATA%\PhoneBridge\.private`. Он недоступен через мобильную страницу. Для создания дважды введите пароль от 12 символов. Восстановления пароля нет. Блокировка происходит через пять минут после открытия или при уходе из раздела. Долгую операцию может прервать блокировка.
-
-- Имена и содержимое шифруются AES-256-GCM. Ключ выводится из пароля с помощью Argon2id. Количество объектов, приблизительный размер и даты на диске остаются видимыми.
-- Импорт создаёт зашифрованную копию, исходный файл остаётся на месте. Если исходник находится в My Storage, он по-прежнему доступен допущенным устройствам. Экспорт создаёт обычный файл за пределами библиотеки. Удаление из сейфа безвозвратное.
-- Обычный Backup сейф не копирует. Для отдельного резервирования после закрытия программы скопируйте всю папку .private вместе с vault.v1. Не теряйте пароль или этот файл. Проверяйте восстановление на копии. Не храните единственный экземпляр важных данных в новой версии.
-- Внешнего аудита безопасности не проводилось. Сейф не защищает от вредоносных программ в открытой сессии Windows.
-
-### Галерея и языки
-
-Для несовместимых HEIC и TIFF веб-галерея запрашивает JPEG-превью до 2560 пикселей. Скачивание оригинала оставляет исходные байты. MOV с неподдерживаемым кодеком можно скачать. F11 переключает полноэкранный режим, стрелки листают фото, плюс и минус меняют масштаб. Язык телефона выбирается отдельно в шапке страницы.
-
-
-## Запуск
-
-1. Откройте `dist\1.1.0\PhoneBridge\PhoneBridge.exe`. При переносе на другой компьютер копируйте всю папку `PhoneBridge` вместе с `_internal`. EXE не подписан.
-2. Подключите телефон и ПК к одной доверенной частной сети Wi-Fi. **HTTP не шифрует файлы, текст, PIN и токены.** Участник сети, перехватывающий трафик, может прочитать или подменить их. Не используйте публичные и гостевые сети.
-3. Проверьте IP на Dashboard. В Settings выберите IPv4 нужного адаптера и свободный порт, по умолчанию 8765. Адрес 127.0.0.1 доступен только на ПК. При смене IP выберите новый адрес и примените настройки. Для входящих соединений разрешайте приложение только в доверенном частном профиле Windows Firewall. Не отключайте брандмауэр. Изоляция клиентов точки доступа и VPN могут блокировать соединение.
-4. Отсканируйте QR камерой или откройте показанный URL с выбранной схемой и введите PIN. QR и случайный PIN обновляются каждые 5 минут и после подтверждения. Можно задать постоянный шестизначный PIN в настройках. Он хранится в локальной базе в открытом виде. После пяти ошибок вход ограничивается на минуту.
-5. На ПК откройте Devices, выделите запрос с ожидаемым IP и подтвердите в течение двух минут. Сведения о типе устройства получены из браузера и могут быть неточны.
-   - **Allow** открывает отправку на ПК, общий текст и файлы, выбранные для обмена. Все допущенные устройства видят один список и одну ленту текста.
-   - **Allow storage** дополнительно открывает эту библиотеку целиком, включая вложенные папки, альбомы и избранное. Удаление с телефона не предусмотрено. Разрешение по отдельным подпапкам отсутствует.
-   - Reject отклоняет запрос, Disconnect отзывает сессию, Block блокирует IP до перезапуска сервера. Сессия действует один час. Stop Connection прекращает обмен. При перезагрузке страницы требуется новое подтверждение.
-6. В браузере выберите Send Files. Оставьте вкладку активной. Очередь обрабатывает несколько файлов последовательно. При открытии папки My Storage новые файлы отправляются в выбранный каталог. Для передачи с ПК перетащите файлы на Dashboard или нажмите Select files. На телефоне нажмите имя в Receive Files. В Safari проверьте «Файлы» → «Загрузки».
-7. Для обмена текстом используйте Send & Receive на ПК и Send Text на телефоне. Нажмите текст на телефоне, чтобы выделить его. Копирование выполняется вручную. Очистка на ПК удаляет сообщения всей текущей сессии.
-
-## Библиотека
-
-- По умолчанию файлы находятся в `%USERPROFILE%\Downloads\PhoneBridge Storage`. В Settings выберите родительскую папку на другом диске. Программа создаст внутри каталог PhoneBridge Storage. Смена диска не переносит старые файлы. Не размещайте в каталоге посторонние данные.
-- My Storage работает с существующими файлами без импорта. Двойной щелчок открывает папку, фото, плеер или местоположение документа. Import files копирует в открытую папку, перетаскивание на My Storage копирует в корень. Выделяйте несколько элементов через Ctrl или Shift. Move и Copy требуют назначения внутри хранилища, Export копирует файлы за его пределы. При конфликте имён ручное копирование останавливается. При отправке с телефона добавляется номер.
-- Скрытые имена с точкой в начале, имена с тильдой, расширение .part, ссылки и Windows Junction исключены из библиотеки. Не открывайте исполняемые файлы и ярлыки от неизвестных отправителей.
-- Photos и Videos показывают до 40 элементов за раз. Фоновая обработка создаёт миниатюры и читает метаданные только при необходимости. Сортировка Capture date при первом запуске может занять время. Показан месяц, отдельные секции календаря отсутствуют. Подсказка элемента содержит доступные метаданные. Поддержка декодирования зависит от файла и кодеков. При несовместимости браузера используйте скачивание оригинала.
-- В Albums создайте альбом, затем выделите файлы в Photos или Videos и нажмите Album. Cover закрепляет обложку первой. Удаление альбома сохраняет файлы. Звёздочка переключает избранное. При переименовании файлов вне приложения ссылки могут устареть.
-- Storage Analytics показывает объём, крупнейшие файлы и графики. Точки истории записываются при открытии аналитики. Duplicates группирует точные совпадения по размеру и SHA-256. Перемещение в корзину выполняется только вручную.
-- Recycle Bin позволяет восстановить удалённое. Освобождение места происходит после подтверждения очистки. Удаление истории передач не затрагивает файлы.
-- Backup создаёт папку PhoneBridge Backup в выбранной директории. Повторный запуск заменяет изменённые копии после проверки SHA-256, старые версии не сохраняются. Restore принимает тот же родительский каталог и восстанавливает только отсутствующие файлы. Копируются файлы библиотеки, без корзины, базы, настроек и альбомов. История доступна в Storage Analytics → Backup history.
-- База SQLite и кэш миниатюр находятся в `%LOCALAPPDATA%\PhoneBridge`. Они не зашифрованы. Миниатюры могут оставаться после удаления оригиналов. Сейф хранится отдельно.
-
-## Проверка целостности и ограничения
-
-Браузер читает исходный файл блоками по 1 МиБ, вычисляет SHA-256 и отправляет его вместе с файлом. Сервер проверяет временную копию до переименования. Программные клиенты без X-SHA256 получают только проверку записи. HTTP не защищает контрольную сумму от подмены. При скачивании через Receive Files вычисляется хеш на стороне ПК. Подтверждения записи на диске телефона нет. iOS может изменить фото ещё до передачи браузеру.
-
-Прогресс и отмена доступны в Send & Receive. История учитывает загрузки и выдачу явно выбранных файлов. Прямое чтение медиатеки через Range и скачивание из My Storage выполняет браузер, эти операции не записываются как передачи. При принудительном завершении процесса могут остаться файлы .part. Проверяйте свободное место с обеих сторон. Остановка или смена сервера прерывает текущие соединения.
-
-Русский, английский и казахский доступны на ПК и в браузере. Часть системных диалогов и технических ошибок может отображаться на английском. Обнаружение через Zeroconf не включено.
-
-## Сборка и проверка
-
-Нужны Python 3.12 x64 в PATH и Node.js с npm, а также компилятор csc из .NET Framework 4.x. В каталоге проекта выполните `build.bat`. Результат находится в dist/1.1.0. Скрипт создаёт .venv, устанавливает закреплённые версии пакетов, получает FFprobe, запускает pytest и PyInstaller, затем проверяет собранное приложение на loopback. Используется сборка onedir. Для запуска из исходников после установки зависимостей выполните `.venv\Scripts\python main.py`.
-
-Дополнительные проверки из PowerShell
+Install Python 3.12 x64 with the Windows launcher, Git and Node.js with npm. Open PowerShell in a folder where you keep projects.
 
 ```powershell
-.venv\Scripts\python -m pytest -q
-.venv\Scripts\python -m tests.browser_check
-.venv\Scripts\python -m pip install --target .tools/qr-test zxing-cpp==3.2.2
-.venv\Scripts\python -m tests.qr_check
+git clone https://github.com/Shapi07/PhoneBridge.git
+cd PhoneBridge
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+npm.cmd install --prefix .tools --ignore-scripts --no-audit --no-fund @ffprobe-installer/win32-x64@5.1.0
+.\.venv\Scripts\python.exe main.py
 ```
 
-Тест браузера требует установленного Microsoft Edge. Интеграционные тесты используют временные папки, loopback и тестовые данные. Только в tests/browser_check.py включено автоматическое разрешение тестового клиента.
+### Pair your phone
 
-Для проверки WebKit установите его через .tools\node_modules\.bin\playwright-core.cmd install webkit и запустите tests.browser_check с переменной окружения WEBKIT=1.
+1. Open **Settings → Network**. Pick your Wi-Fi address or **Tailscale · 4G/5G**. Keep HTTPS on and select **Apply and restart server**.
+2. Choose **Export certificate**. Transfer only the public `.cer` to your phone. Compare its SHA-256 fingerprint with the one shown on the PC before trusting it. Each address has its own certificate. Never share `private.pem`.
+3. Scan the current QR code on **Dashboard**. Open the link in the browser you plan to keep using.
+4. On the PC, open **Devices**. **Allow** enables uploads, text and explicitly shared downloads. **Allow storage** also lets the browser browse and download the entire selected library.
 
-### Проверка этапов
+> On iPhone, [install the profile](https://support.apple.com/en-us/102400), then [enable certificate trust](https://support.apple.com/en-us/102390). Remove the profile when you stop using PhoneBridge. Do not publish QR codes or PINs, or forward port 8765 on your router.
 
-- [x] WebKit и Edge, продолжение после принудительного обрыва после 4 МиБ, переключение языка.
-- [x] TLS и WSS на loopback с проверкой сертификата, шифрование и обнаружение повреждения, HEIC, MOV.
+### Keep a folder for later
 
-- [x] Локальный сервер, проверка QR на снимке Qt, WebSocket.
-- [x] Потоковый обмен 128 МиБ в обе стороны, конфликт имён, разрыв передачи, отказ при нехватке места.
-- [x] SQLite, перемещение, корзина, восстановление, поиск дублей и инкрементная копия.
-- [x] Оригинал PNG, миниатюры PNG и MP4, метаданные FFprobe.
-- [x] Права на хранилище, запросы Range, отзыв доступа, проверка Windows Junction и PIN.
-- [x] Windows 11 и Edge в мобильном режиме шириной 390 пикселей, сборка PyInstaller.
-- [ ] Проверка реальных телефонов в Wi-Fi, Safari iOS, Chrome Android, HEIC/MOV с камеры, Windows 10 и длительные сеансы. Требуется перед публичным выпуском.
+In **My Storage**, open a folder and choose **Save folder offline**. This includes subfolders even when filters are active. Keep the page open until the checkmark appears. Reopen **On this phone** at the same address in the same browser. Save the folder again to include new files.
+
+## Where your files live
+
+| Location | Purpose |
+| --- | --- |
+| `%USERPROFILE%\Downloads\PhoneBridge Storage` | Default library. You can pick a different folder in Settings. |
+| `%LOCALAPPDATA%\PhoneBridge\Recovery` | Automatic local copies and previous versions. Use **Recycle Bin → Open automatic backups**. |
+| `%LOCALAPPDATA%\PhoneBridge\.private` | Optional encrypted vault with a separate password. Keep an independent backup. |
+| Browser storage | Offline copies. Anyone using that profile can read them. Clearing site data can erase them. |
+
+While PhoneBridge is open, it checks the library every 15 seconds when the previous scan has finished. It blocks ordinary Explorer deletion of files it has locked. Use the desktop app to rename, move or recycle them. The bin keeps items for at least 30 days. Closing the app releases the locks. Copies on the same disk cannot protect against disk failure.
+
+Use **Devices → Forget device** to revoke a remembered browser. This does not erase downloads or offline copies. Keep an eye on disk usage as backup versions accumulate.
+
+## Test and build
+
+Run `.\.venv\Scripts\python.exe -m pytest -q`. To package an x64 installer and ZIP, put Python 3.12 on PATH, install the .NET Framework 4.x C# compiler and run `.\build.bat`. Look in `dist/1.2.1`. Keep the portable EXE and its `_internal` folder together.
+
+## Contribute
+
+[Report an issue](https://github.com/Shapi07/PhoneBridge/issues) with your Windows version, phone browser and steps to reproduce. Remove private file names, device addresses and pairing details. For pull requests, include a regression test and update both language guides.
+
+Original PhoneBridge code is available under the [MIT License](LICENSE). See [third-party notices](THIRD_PARTY.md) before redistributing a build.

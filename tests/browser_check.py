@@ -12,7 +12,9 @@ from database.db_manager import Store
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as temp:
         root = Path(temp)
-        b = Bridge(root / "library", "127.0.0.1:18462", Store(root / "db"))
+        b = Bridge(
+            root / "library", "127.0.0.1:18462", Store(root / "db"), pin="815729"
+        )
         file = root / "desk.txt"
         file.write_bytes(b"pc")
         b.files["local"] = file
@@ -38,15 +40,19 @@ if __name__ == "__main__":
                 ["node", "tests/mobile.cjs", b.origin + "#" + b.token]
             )
             while proc.poll() is None:
-                for d in b.devices.copy().values():
-                    d.update(allowed=True, storage=True)
+                for key, d in b.devices.copy().items():
+                    if d.get("seen") and not d["allowed"]:
+                        assert not b.db.saved_devices(), "Repeated approval requested"
+                        b.approve(key, True)
+                        b.rename_device(d["device_id"], "Test browser")
                 time.sleep(0.1)
             assert proc.returncode == 0
             assert (b.folder / "phone.txt").read_bytes() == b"mobile"
             assert (b.folder / "Travel").is_dir()
-            assert (b.folder / "retry.bin").read_bytes()==b"*"*4500000
+            assert (b.folder / "retry.bin").read_bytes() == b"*" * 4500000
             assert b.messages[-1].endswith("Hello")
-            print("Mobile viewport OK")
+            assert len(b.db.saved_devices()) == 1
+            print("Mobile viewport and reconnect OK")
         finally:
             s.should_exit = True
             t.join(5)

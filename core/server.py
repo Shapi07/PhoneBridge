@@ -1,4 +1,5 @@
 import asyncio
+import hashlib
 import ipaddress
 import secrets
 import socket
@@ -6,7 +7,14 @@ import time
 from pathlib import Path
 from urllib.parse import parse_qs, quote
 
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import (
+    FastAPI,
+    HTTPException,
+    Request,
+    Response,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -37,7 +45,10 @@ class Bridge:
         self.messages = []
         self.active = []
         self.blocked = set()
-        self.pin = pin
+        self.remember_browser = (
+            tls or ipaddress.ip_address(host.split(":")[0]).is_loopback
+        )
+        self.pin = pin if self.remember_browser else ""
         self.rotate()
         self.fail = []
         self.app = FastAPI(openapi_url=None)
@@ -57,6 +68,32 @@ class Bridge:
             and (not ip or d["ip"] == ip)
             and d["ip"] not in self.blocked
         )
+
+    def approve(self, key: str, storage: bool = False):
+        d = self.devices.get(key)
+        if not d or d["expires"] <= time.monotonic() or d["ip"] in self.blocked:
+            return
+        if self.db:
+            self.db.remember(d, storage, self.folder if self.remember_browser else None)
+        for session in self.devices.copy().values():
+            if session["device_id"] == d["device_id"] and session["allowed"]:
+                session["storage"] = storage
+        d.update(allowed=True, storage=storage, expires=time.monotonic() + 3600)
+        self.rotate()
+
+    def rename_device(self, ident: str, name: str):
+        if self.db:
+            self.db.rename_device(ident, name)
+        for d in self.devices.copy().values():
+            if d["device_id"] == ident:
+                d["name"] = name
+
+    def forget_device(self, ident: str):
+        for key, d in self.devices.copy().items():
+            if d["device_id"] == ident:
+                self.devices.pop(key, None)
+        if self.db:
+            self.db.forget_device(ident)
 
     def routes(self):
         app = self.app
@@ -81,10 +118,17 @@ class Bridge:
                 + ("wss://" if self.tls else "ws://")
                 + self.host
                 + "; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
-                "Referrer-Policy": "same-origin",
+                "Referrer-Policy": "no-referrer",
+                "X-Frame-Options": "DENY",
+                "Cross-Origin-Resource-Policy": "same-origin",
+                "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
             }.items():
                 res.headers[k] = v
             return res
+
+        @app.get("/sw.js")
+        def service_worker():
+            return FileResponse(WEB / "sw.js", media_type="application/javascript")
 
         @app.get("/")
         def home():
@@ -93,26 +137,57 @@ class Bridge:
         app.mount("/web", StaticFiles(directory=WEB))
 
         @app.post("/pair")
-        async def pair(r: Request):
+        async def pair(r: Request, response: Response):
             now = time.monotonic()
-            self.fail = [t for t in self.fail if now - t < 60]
-            if len(self.fail) >= 5 or len(self.devices) >= 16:
+            cookie = "pb_device_tls" if self.tls else "pb_device"
+            raw = r.cookies.get(cookie, "")
+            ident = hashlib.sha256(raw.encode()).hexdigest()
+            known = (
+                self.db.autologin(ident, self.folder)
+                if self.db and raw and self.remember_browser
+                else None
+            )
+            if known:
+                # Reuse a live session on refresh instead of filling the device limit.
+                for existing, device in self.devices.copy().items():
+                    if device["device_id"] == ident and self.valid(
+                        existing, r.client.host
+                    ):
+                        return existing
+            else:
+                code = r.headers.get("x-key")
+                if not code:
+                    raise HTTPException(403)
+                self.fail = [t for t in self.fail if now - t < 60]
+                if len(self.fail) >= 5:
+                    raise HTTPException(429)
+                if now >= self.until or code not in (self.token, self.code):
+                    self.fail.append(now)
+                    raise HTTPException(403)
+            if len(self.devices) >= 16:
                 raise HTTPException(429)
-            if now >= self.until or r.headers.get("x-key") not in (
-                self.token,
-                self.code,
-            ):
-                self.fail.append(now)
-                raise HTTPException(403)
             key = secrets.token_urlsafe(32)
             ua = r.headers.get("user-agent", "")
             kind = next(
                 (t for t in ("iPhone", "iPad", "Android", "Windows") if t in ua),
                 "Browser",
             )
+            if not known:
+                raw = secrets.token_urlsafe(32)
+                ident = hashlib.sha256(raw.encode()).hexdigest()
+            response.set_cookie(
+                cookie,
+                raw,
+                max_age=30 * 86400 if self.remember_browser else 0,
+                path="/pair",
+                httponly=True,
+                secure=self.tls,
+                samesite="strict",
+            )
             self.devices[key] = dict(
+                device_id=ident,
                 ip=r.client.host,
-                name=kind,
+                name=known[0] if known else kind,
                 kind=kind,
                 allowed=False,
                 expires=now + 120,
@@ -120,6 +195,15 @@ class Bridge:
                 bytes=0,
                 time=time.strftime("%H:%M:%S"),
             )
+            if known:
+                self.db.query(
+                    "UPDATE saved_devices SET ip=?,last_connected=datetime('now','localtime') WHERE id=?",
+                    r.client.host,
+                    ident,
+                )
+                self.devices[key].update(
+                    allowed=True, storage=bool(known[1]), expires=now + 3600
+                )
             return key
 
         def auth(r, key=None):
@@ -155,6 +239,26 @@ class Bridge:
             except (ValueError, KeyError):
                 raise HTTPException(400)
             return await Transfer(self, key, path, size, "↓").receive(r)
+
+        @app.post("/offline-info")
+        def offline_info(r: Request, path: str = "", share: str = ""):
+            key = auth(r)
+            if share:
+                source = self.files.get(share)
+            else:
+                if not self.db or not self.devices[key].get("storage"):
+                    raise HTTPException(403)
+                try:
+                    source = self.lib.path(path)
+                except (ValueError, OSError):
+                    raise HTTPException(400)
+            if not source or not source.is_file():
+                raise HTTPException(404)
+            stat = source.stat()
+            return {
+                "size": stat.st_size,
+                "etag": FileResponse(source, stat_result=stat).headers["etag"],
+            }
 
         @app.post("/download-session")
         async def session(r: Request):
@@ -222,17 +326,21 @@ class Bridge:
         @app.websocket("/live")
         async def live(ws: WebSocket):
             if (
-                ws.headers.get("origin") != self.origin
+                ws.client.host in self.blocked
+                or ipaddress.ip_address(ws.client.host) not in self.net
+                or ws.headers.get("origin") != self.origin
                 or ws.headers.get("host") != self.host
             ):
                 return await ws.close()
             await ws.accept()
             try:
                 key = await asyncio.wait_for(ws.receive_text(), 8)
+                initial = self.devices.get(key)
                 while (
                     (d := self.devices.get(key))
                     and d["expires"] > time.monotonic()
                     and d["ip"] == ws.client.host
+                    and ws.client.host not in self.blocked
                 ):
                     d["seen"] = time.monotonic()
                     data = {"pending": True}
@@ -254,6 +362,8 @@ class Bridge:
                         )
                     await ws.send_json(data)
                     await asyncio.sleep(0.6)
-                await ws.close(4001)
+                await ws.close(
+                    4002 if initial and initial["expires"] > time.monotonic() else 4001
+                )
             except (WebSocketDisconnect, TimeoutError, OSError):
                 return
