@@ -99,3 +99,21 @@ def inspect_media(p: Path, cache: Path):
         return thumb, info
     finally:
         tmp.unlink(missing_ok=True)
+
+
+def preview(p: Path, cache: Path) -> Path:
+    cache.mkdir(exist_ok=True)
+    key = hashlib.sha256(
+        f"large:{p}:{p.stat().st_mtime_ns}:{p.stat().st_size}".encode()
+    ).hexdigest()
+    target = cache / (key + ".jpg")
+    if not target.is_file():
+        tmp = cache / (uuid.uuid4().hex + ".jpg")
+        try:
+            with Image.open(p) as im:
+                im.thumbnail((2560, 2560))
+                ImageOps.exif_transpose(im).convert("RGB").save(tmp, quality=90)
+            tmp.replace(target)
+        finally:
+            tmp.unlink(missing_ok=True)
+    return target

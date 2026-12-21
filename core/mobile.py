@@ -2,6 +2,7 @@ from fastapi import HTTPException, Request, Response
 from fastapi.responses import FileResponse
 
 from core.media import inspect_media
+from core.media import preview as make_preview
 from core.storage import kind
 
 
@@ -27,7 +28,9 @@ def mount(b, auth):
         page: int = 0,
     ):
         folder = access(r, path)
-        response.set_cookie("pb", auth(r), httponly=True, samesite="strict")
+        response.set_cookie(
+            "pb", auth(r), secure=b.tls, httponly=True, samesite="strict"
+        )
         tags = {}
         for p, t in lib.db.query("select * from tags"):
             tags.setdefault(p, []).append(t)
@@ -50,7 +53,13 @@ def mount(b, auth):
             raise HTTPException(409)
 
     @b.app.get("/media")
-    def media(r: Request, path: str, thumb: bool = False, save: bool = False):
+    def media(
+        r: Request,
+        path: str,
+        thumb: bool = False,
+        save: bool = False,
+        preview: bool = False,
+    ):
         p = access(r, path, True)
         if not p.is_file():
             raise HTTPException(404)
@@ -60,6 +69,15 @@ def mount(b, auth):
             )
         if kind(p) not in ("Photos", "Videos"):
             raise HTTPException(403)
+        if (
+            preview
+            and kind(p) == "Photos"
+            and p.suffix.lower() not in (".jpg", ".jpeg", ".png", ".gif", ".webp")
+        ):
+            try:
+                return FileResponse(make_preview(p, lib.db.path.parent / "thumbs"))
+            except (OSError, ValueError):
+                raise HTTPException(415)
         if thumb:
             try:
                 return FileResponse(inspect_media(p, lib.db.path.parent / "thumbs")[0])

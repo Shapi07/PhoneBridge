@@ -1,11 +1,12 @@
 from PIL import Image, ImageOps, ImageQt
 from PySide6.QtCore import Qt, QUrl
-from PySide6.QtGui import QPixmap
+from PySide6.QtGui import QKeySequence, QPixmap, QShortcut
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
 from PySide6.QtWidgets import QDialog, QScrollArea, QSlider
 
 from core.storage import kind
+from translations.labels import tr
 from ui.common import box, button, combo, label, row
 
 
@@ -19,6 +20,7 @@ def viewer(w, paths, p):
             dialog.showNormal() if dialog.isFullScreen() else dialog.showFullScreen()
         ),
     )
+    QShortcut(QKeySequence("F11"), dialog, activated=full.click)
     if kind(p) == "Videos":
         video = QVideoWidget()
         player = QMediaPlayer(dialog)
@@ -47,7 +49,7 @@ def viewer(w, paths, p):
                     "▶ / Ⅱ",
                     lambda: player.pause() if player.isPlaying() else player.play(),
                 ),
-                label("Volume"),
+                label(tr(w, "Volume")),
                 vol,
                 speed,
                 full,
@@ -90,6 +92,10 @@ def viewer(w, paths, p):
             )
             pic.adjustSize()
 
+        QShortcut(QKeySequence("Left"), dialog, activated=lambda: show(-1))
+        QShortcut(QKeySequence("Right"), dialog, activated=lambda: show(1))
+        QShortcut(QKeySequence("+"), dialog, activated=lambda: show(factor=1.25))
+        QShortcut(QKeySequence("-"), dialog, activated=lambda: show(factor=0.8))
         show()
         body = box(
             area,

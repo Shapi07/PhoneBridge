@@ -7,13 +7,14 @@ from PySide6.QtWidgets import QCheckBox, QFileDialog, QLineEdit, QSpinBox
 
 from core.network import interfaces
 from core.storage import Library
+from translations.labels import tr
 from ui.common import box, button, combo, label, row, yes
 
 
 def settings(w):
     cfg = w.cfg
     lang = combo(["English", "Русский", "Қазақша"], cfg.get("lang", "English"))
-    light = combo(["Dark", "Light"], cfg.get("theme", "Dark"))
+    light = combo([tr(w, "Dark"), tr(w, "Light")], tr(w, cfg.get("theme", "Dark")))
     ip = combo(list(interfaces()), w.ip)
     port = QSpinBox()
     port.setRange(1024, 65535)
@@ -25,9 +26,30 @@ def settings(w):
     path = label(str(w.lib.root), "card")
 
     def choose():
-        dest = QFileDialog.getExistingDirectory(w, "Choose parent directory")
+        dest = QFileDialog.getExistingDirectory(w, tr(w, "Choose parent directory"))
         if dest:
             path.setText(str(Path(dest) / "PhoneBridge Storage"))
+
+    tls = QCheckBox("HTTPS")
+    tls.setChecked(cfg.get("tls", False))
+
+    def export_ca():
+        import hashlib
+
+        from PySide6.QtWidgets import QMessageBox
+
+        from core.tls import identity
+
+        _, _, ca = identity(w.db.path.parent, ip.currentText())
+        out = QFileDialog.getSaveFileName(
+            w, "Export certificate", "PhoneBridge.cer", "Certificate (*.cer)"
+        )[0]
+        if out:
+            with Path(out).open("xb") as f:
+                f.write(ca.read_bytes())
+            QMessageBox.information(
+                w, "SHA-256", hashlib.sha256(ca.read_bytes()).hexdigest()
+            )
 
     checks = {}
     for name in ("Windows startup", "Minimize to tray", "Notifications", "Sound"):
@@ -44,13 +66,14 @@ def settings(w):
                 or len(pin.text()) != 6
             )
         ):
-            raise ValueError("Use six digits")
+            raise ValueError(tr(w, "Use six digits"))
         new = (
             {}
             if reset
             else dict(
+                tls=tls.isChecked(),
                 lang=lang.currentText(),
-                theme=light.currentText(),
+                theme=["Dark", "Light"][light.currentIndex()],
                 ip=ip.currentText(),
                 port=port.value(),
                 pin=pin.text(),
@@ -101,6 +124,7 @@ def settings(w):
         label("Storage · switching folders leaves existing files in place", "muted"),
         path,
         button("Choose disk / folder", choose),
+        row(tls, button("Export certificate", export_ca)),
         row(label("Network"), ip, label("Port"), port),
         row(label("Optional PIN · stored locally"), pin),
         *checks.values(),

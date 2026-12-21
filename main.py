@@ -25,12 +25,16 @@ from PySide6.QtWidgets import (
 from core.network import interfaces
 from core.server import WEB, Bridge
 from core.storage import Library
+from core.tls import identity
+from core.vault import Vault
 from database.db_manager import Store
+from translations.labels import tr
 from ui.common import box, label, row, theme
 from ui.dashboard import dashboard, devices, send
 from ui.history import analytics, history, trash
 from ui.library import library
 from ui.settings import settings
+from ui.vault import vault
 
 names = [
     "Dashboard",
@@ -46,13 +50,14 @@ names = [
     "Transfer History",
     "Recycle Bin",
     "Settings",
+    "Private Vault",
 ]
 languages = {
     "English": names,
-    "Русский": "Главная|Обмен|Хранилище|Фото|Видео|Альбомы|Документы|Избранное|Статистика|Устройства|История|Корзина|Настройки".split(
+    "Русский": "Главная|Обмен|Хранилище|Фото|Видео|Альбомы|Документы|Избранное|Статистика|Устройства|История|Корзина|Настройки|Сейф".split(
         "|"
     ),
-    "Қазақша": "Басты бет|Алмасу|Қойма|Фотолар|Бейнелер|Альбомдар|Құжаттар|Таңдаулылар|Статистика|Құрылғылар|Тарих|Себет|Баптаулар".split(
+    "Қазақша": "Басты бет|Алмасу|Қойма|Фотолар|Бейнелер|Альбомдар|Құжаттар|Таңдаулылар|Статистика|Құрылғылар|Тарих|Себет|Баптаулар|Сейф".split(
         "|"
     ),
 }
@@ -63,7 +68,7 @@ class Window(QMainWindow):
 
     def __init__(self, data: Path, auto=True):
         super().__init__()
-        self.setWindowTitle("PhoneBridge 1.0.0")
+        self.setWindowTitle("PhoneBridge 1.1.0")
         self.setWindowIcon(QIcon(str(WEB / "logo.svg")))
         self.resize(1190, 820)
         self.setMinimumSize(860, 640)
@@ -93,6 +98,7 @@ class Window(QMainWindow):
         )
         self.album = ""
         self.gen = 0
+        self.vault = Vault(data / ".private")
         self.nav = QListWidget()
         self.nav.setFixedWidth(212)
         self.head = label("", "title")
@@ -103,18 +109,19 @@ class Window(QMainWindow):
         brand = label()
         brand.setPixmap(self.windowIcon().pixmap(34, 34))
         brand.setFixedSize(36, 36)
+        self.slogan = label("", "muted")
         self.setCentralWidget(
             row(
                 box(
                     row(brand, label("PhoneBridge", "title")),
                     self.nav,
-                    label("  v1.0.0", "muted"),
+                    label("  v1.1.0", "muted"),
                 ),
                 box(
                     self.head,
                     self.status,
                     self.body,
-                    label("Your Files. Your Devices. Your Storage.", "muted"),
+                    self.slogan,
                 ),
             )
         )
@@ -137,13 +144,14 @@ class Window(QMainWindow):
 
     def style_ui(self):
         self.setStyleSheet(theme(self.cfg.get("theme") == "Light"))
+        self.slogan.setText(tr(self, "Your Files. Your Devices. Your Storage."))
         self.nav.blockSignals(True)
         self.nav.clear()
         self.nav.addItems(
             [
                 f"{icon}   {name}"
                 for icon, name in zip(
-                    "⌂ ⇄ ▤ ▧ ▷ ◫ ▥ ★ ◔ ◉ ↻ ♲ ⚙".split(),
+                    "⌂ ⇄ ▤ ▧ ▷ ◫ ▥ ★ ◔ ◉ ↻ ♲ ⚙ ◈".split(),
                     languages[self.cfg.get("lang", "English")],
                 )
             ]
@@ -156,6 +164,8 @@ class Window(QMainWindow):
         i = self.nav.currentRow()
         if i < 0:
             return
+        if i != 13:
+            self.vault.lock()
         self.head.setText(self.nav.currentItem().text())
         fn = {
             0: dashboard,
@@ -165,6 +175,7 @@ class Window(QMainWindow):
             10: history,
             11: trash,
             12: settings,
+            13: vault,
         }.get(i)
         page = fn(self) if fn else library(self, names[i])
         from translations.labels import apply
@@ -207,14 +218,24 @@ class Window(QMainWindow):
             self.render()
             return
         port = self.cfg.get("port", 8765)
+        tls = self.cfg.get("tls", False)
+        options = {}
+        if tls:
+            cert, key, _ = identity(self.db.path.parent, self.ip)
+            options = dict(ssl_certfile=str(cert), ssl_keyfile=str(key))
         b = self.b = Bridge(
-            self.lib.root, f"{self.ip}:{port}", self.db, self.cfg.get("pin", "")
+            self.lib.root,
+            f"{self.ip}:{port}",
+            self.db,
+            self.cfg.get("pin", ""),
+            tls=tls,
         )
         server = self.server = uvicorn.Server(
             uvicorn.Config(
                 b.app,
                 host=self.ip,
                 port=port,
+                **options,
                 access_log=False,
                 log_config=None,
                 proxy_headers=False,
@@ -253,11 +274,15 @@ class Window(QMainWindow):
                     b.devices.pop(k, None)
             n = sum(not d["allowed"] for d in b.devices.copy().values())
             if n > self.pending and self.cfg.get("Notifications", True):
-                self.tray.showMessage("PhoneBridge", "Connection request · Devices")
+                self.tray.showMessage(
+                    "PhoneBridge", tr(self, "Connection request · Devices")
+                )
             self.pending = n
             if n:
-                self.status.setText(f"Devices   ·   {n} pending")
-            elif self.status.text().startswith("Devices"):
+                self.status.setText(
+                    f"{tr(self, 'Devices')}   ·   {n}   {tr(self, 'Pending')}"
+                )
+            elif self.status.text().startswith(tr(self, "Devices")):
                 self.status.clear()
             latest = self.db.query(
                 "select rowid,name,status from history order by rowid desc limit 1"
@@ -309,6 +334,8 @@ class Window(QMainWindow):
 
     def dropEvent(self, e):
         paths = [Path(u.toLocalFile()) for u in e.mimeData().urls() if u.isLocalFile()]
+        if self.nav.currentRow() == 13:
+            return
         if self.nav.currentRow() == 2:
             self.import_files(paths, self.lib.root, self.render)
         else:
@@ -320,6 +347,7 @@ class Window(QMainWindow):
             self.hide()
 
     def closeEvent(self, e):
+        self.vault.lock()
         self.timer.stop()
         self.tick = None
         if self.b:
@@ -348,15 +376,35 @@ if __name__ == "__main__":
     )
     w.show()
     if smoke:
+        import socket
+
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            w.cfg["port"] = probe.getsockname()[1]
         w.ip = "127.0.0.1"
+        w.cfg["tls"] = True
         w.start()
 
         def verify():
             import urllib.request
 
             try:
+                import ssl
+
+                ca = identity(w.db.path.parent, w.ip)[2]
+                ctx = ssl.create_default_context(cadata=ca.read_bytes())
+                w.vault.unlock("ephemeral smoke test")
+                item = w.vault.add(WEB / "index.html")
+                w.vault.export(item, Path(tmp.name) / "export.html")
+                assert (Path(tmp.name) / "export.html").read_bytes() == (
+                    WEB / "index.html"
+                ).read_bytes()
+                w.vault.lock()
                 assert (
-                    urllib.request.build_opener(urllib.request.ProxyHandler({}))
+                    urllib.request.build_opener(
+                        urllib.request.ProxyHandler({}),
+                        urllib.request.HTTPSHandler(context=ctx),
+                    )
                     .open(w.b.origin, timeout=3)
                     .status
                     == 200

@@ -27,10 +27,11 @@ async def small(r):
 
 
 class Bridge:
-    def __init__(self, folder: Path, host: str, db=None, pin=""):
+    def __init__(self, folder: Path, host: str, db=None, pin="", tls=False):
         self.folder, self.host, self.db = folder, host, db
         self.net = interfaces()[host.split(":")[0]]
-        self.origin = "http://" + host
+        self.tls = tls
+        self.origin = ("https://" if tls else "http://") + host
         self.devices = {}
         self.files = {}
         self.messages = []
@@ -76,7 +77,8 @@ class Bridge:
             for k, v in {
                 "Cache-Control": "no-store",
                 "X-Content-Type-Options": "nosniff",
-                "Content-Security-Policy": "default-src 'self'; connect-src 'self' ws://"
+                "Content-Security-Policy": "default-src 'self'; connect-src 'self' "
+                + ("wss://" if self.tls else "ws://")
                 + self.host
                 + "; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
                 "Referrer-Policy": "same-origin",
@@ -132,6 +134,9 @@ class Bridge:
 
             self.lib = Library(self.folder, self.db)
             mount(self, auth)
+            from core.resume import mount as resume_routes
+
+            resume_routes(self, auth)
 
         @app.post("/upload")
         async def upload(r: Request, name: str, folder: str = ""):
@@ -151,12 +156,43 @@ class Bridge:
                 raise HTTPException(400)
             return await Transfer(self, key, path, size, "↓").receive(r)
 
+        @app.post("/download-session")
+        async def session(r: Request):
+            from fastapi.responses import JSONResponse
+
+            key = auth(r)
+            response = JSONResponse(True)
+            response.set_cookie(
+                "pb_share",
+                key,
+                httponly=True,
+                secure=self.tls,
+                samesite="strict",
+                path="/get/",
+            )
+            return response
+
+        @app.get("/get/{ident}/{filename}")
+        async def get_file(ident: str, filename: str, r: Request):
+            key = auth(r, r.cookies.get("pb_share"))
+            path = self.files.get(ident)
+            if not path or not path.is_file() or path.name != filename:
+                raise HTTPException(404)
+            if "range" in r.headers:
+                return FileResponse(
+                    path, filename=filename, media_type="application/octet-stream"
+                )
+            return serve(key, path)
+
         @app.post("/get/{ident}")
         async def download(ident: str, r: Request):
             key = auth(r, parse_qs(await small(r)).get("key", [None])[0])
             path = self.files.get(ident)
             if not path or not path.is_file():
                 raise HTTPException(404)
+            return serve(key, path)
+
+        def serve(key, path):
             if len(self.active) >= 4:
                 raise HTTPException(429)
             job = Transfer(self, key, path, path.stat().st_size, "↑")
@@ -165,6 +201,7 @@ class Bridge:
                 media_type="application/octet-stream",
                 headers={
                     "Content-Length": str(job.size),
+                    "Accept-Ranges": "bytes",
                     "Content-Disposition": "attachment; filename*=UTF-8''"
                     + quote(path.name),
                 },

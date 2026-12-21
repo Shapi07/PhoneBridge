@@ -14,6 +14,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from translations.labels import tr
+
 
 def box(*items, h=False):
     w = QWidget()
@@ -58,14 +60,18 @@ def combo(values, initial=""):
 
 
 def ask(w, prompt, value=""):
-    s, ok = QInputDialog.getText(w, "PhoneBridge", prompt, text=value)
+    s, ok = QInputDialog.getText(w, "PhoneBridge", tr(w, prompt), text=value)
     return s.strip() if ok else ""
 
 
 def yes(w, text):
     return (
         QMessageBox.question(
-            w, "PhoneBridge", text, QMessageBox.Yes | QMessageBox.No, QMessageBox.No
+            w,
+            "PhoneBridge",
+            tr(w, text),
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
         )
         == QMessageBox.Yes
     )

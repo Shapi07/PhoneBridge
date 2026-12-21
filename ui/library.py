@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
 from core.media import inspect_media
 from core.security import safe
 from core.storage import kind
+from translations.labels import tr
 from ui.common import ask, box, button, combo, label, row, size, yes
 from ui.viewer import viewer
 
@@ -27,7 +28,8 @@ def library(w, mode):
     folder = lib.root
     query = QLineEdit()
     query.setPlaceholderText("Search files")
-    order = combo(["Newest", "Name", "Size", "Capture date", "Oldest"])
+    sorts = ["Newest", "Name", "Size", "Capture date", "Oldest"]
+    order = combo([tr(w, k) for k in sorts])
     cards = mode in ("Photos", "Videos", "Albums", "Favorites")
     albums = combo([r[0] for r in db.query("select name from albums order by name")])
     if mode == "Albums":
@@ -38,8 +40,8 @@ def library(w, mode):
         grid.setViewMode(QListView.IconMode)
         grid.setResizeMode(QListView.Adjust)
         grid.setMovement(QListView.Static)
-        grid.setIconSize(QSize(174, 128))
-        grid.setGridSize(QSize(208, 202))
+        grid.setIconSize(QSize(196, 146))
+        grid.setGridSize(QSize(220, 218))
         grid.setWordWrap(True)
     summary = label("", "muted")
     detail = label()
@@ -50,16 +52,17 @@ def library(w, mode):
     def selected():
         paths = [item.data(Qt.UserRole) for item in grid.selectedItems()]
         if not paths:
-            raise ValueError("Select a file first")
+            raise ValueError(tr(w, "Select a file first"))
         return paths
 
     def reload(n=0):
         nonlocal ticket, page
         ticket += 1
+        generation = w.gen
         current = ticket
         page = max(0, n)
         term = query.text().casefold()
-        sort = order.currentText()
+        sort = sorts[order.currentIndex()]
         album = albums.currentText()
         base = folder
         grid.clear()
@@ -112,7 +115,7 @@ def library(w, mode):
                 return
             visible = []
             summary.setText(
-                f"{base}   ·   {len(paths)} items   ·   {page + 1}/{max(1, (len(paths) + 39) // 40)}"
+                f"{base}   ·   {len(paths)} {tr(w, 'items')}   ·   {page + 1}/{max(1, (len(paths) + 39) // 40)}"
             )
             prev.setEnabled(page > 0)
             nxt.setEnabled((page + 1) * 40 < len(paths))
@@ -144,7 +147,7 @@ def library(w, mode):
                         )
 
                     def generate(p=p):
-                        if current != ticket:
+                        if current != ticket or generation != w.gen:
                             return
                         try:
                             return inspect_media(p, w.cache)
@@ -187,7 +190,7 @@ def library(w, mode):
             if name:
                 lib.move(p, lib.path(lib.rel(p.with_name(safe(name)))))
         elif action == "Recycle":
-            if not yes(w, f"Move {len(paths)} items to Recycle Bin?"):
+            if not yes(w, tr(w, "Move to Recycle Bin?") + f" ({len(paths)})"):
                 return
             for p in paths:
                 lib.trash(p)
@@ -207,7 +210,7 @@ def library(w, mode):
                         lib.move(p, q)
                     else:
                         if p.is_dir():
-                            raise ValueError("Select files to copy")
+                            raise ValueError(tr(w, "Select files to copy"))
                         with p.open("rb") as src, q.open("xb") as dst:
                             shutil.copyfileobj(src, dst)
 
@@ -219,7 +222,7 @@ def library(w, mode):
             a, ok = QInputDialog.getItem(
                 w,
                 "Album",
-                "Choose album",
+                tr(w, "Choose album"),
                 [albums.itemText(i) for i in range(albums.count())],
                 0,
                 False,

@@ -44,8 +44,9 @@ if __name__ == "__main__":
             assert proc.returncode == 0
             assert (b.folder / "phone.txt").read_bytes() == b"mobile"
             assert (b.folder / "Travel").is_dir()
+            assert (b.folder / "retry.bin").read_bytes()==b"*"*4500000
             assert b.messages[-1].endswith("Hello")
-            print("Edge mobile viewport OK")
+            print("Mobile viewport OK")
         finally:
             s.should_exit = True
             t.join(5)

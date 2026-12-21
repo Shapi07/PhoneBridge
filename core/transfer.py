@@ -35,10 +35,12 @@ class Transfer:
             raise HTTPException(403, "Cancelled")
 
     def progress(self):
-        rate = self.done / max(0.001, time.monotonic() - self.start)
+        rate = (self.done - getattr(self, "base", 0)) / max(
+            0.001, time.monotonic() - self.start
+        )
         return f"{self.direction} {self.path.name}   {100 * self.done / max(1, self.size):.0f}%   {rate / 1e6:.2f} MB/s   {(self.size - self.done) / max(1, rate):.0f} s"
 
-    def finish(self, status):
+    def finish(self, status, checksum=None):
         self.b.active.remove(self)
         if status == "OK":
             self.device["count"] += 1
@@ -54,7 +56,7 @@ class Transfer:
                 round(time.monotonic() - self.start, 2),
                 status,
                 str(self.path),
-                self.hash.hexdigest(),
+                checksum or self.hash.hexdigest(),
             )
 
     async def receive(self, request):

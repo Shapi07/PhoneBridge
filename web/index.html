@@ -1,11 +1,11 @@
 <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="/web/logo.svg"><title>PhoneBridge</title><link rel="stylesheet" href="/web/style.css">
-<header><img src="/web/logo.svg" width="44" alt=""> PhoneBridge</header>
+<header><img src="/web/logo.svg" width="44" alt=""> PhoneBridge<select id="language" aria-label="Language"><option value="en">EN</option><option value="ru">RU</option><option value="kk">ҚАЗ</option></select></header>
 <p>Your Files. Your Devices. Your Storage.</p>
 <small>Unencrypted HTTP · Trusted Wi-Fi only</small>
 <h2 id="status" role="status">Connect to PC</h2>
 <form id="pair"><input id="pin" placeholder="PIN" inputmode="numeric" required><button>Connect</button></form>
 <main hidden>
-<section><label>Send Files<input type="file" multiple id="files"></label><progress value="0" max="1"></progress><p id="rate"></p><button id="cancel" hidden>Cancel queue</button><div id="live"></div></section>
+<section><label>Send Files<input type="file" multiple id="files"></label><progress value="0" max="1"></progress><p id="rate"></p><button id="pause" hidden>Pause</button><button id="cancel" hidden>Cancel queue</button><div id="live"></div></section>
 <details open><summary>Receive Files</summary><div id="shared"></div></details>
 <details id="library" hidden><summary>My Storage</summary>
 <input id="search" type="search" placeholder="Search files"><select id="tags"></select>
@@ -15,4 +15,4 @@
 <details><summary>Session history</summary><div id="log"></div></details>
 <button id="bye">Disconnect</button></main>
 <dialog><button id="close">Close</button><div id="viewer"></div></dialog>
-<script src="/web/sha256.min.js"></script><script src="/web/app.js"></script></html>
+<script src="/web/sha256.min.js"></script><script src="/web/language.js"></script><script src="/web/app.js"></script></html>

@@ -1,5 +1,5 @@
-import time
 import socket
+import time
 
 import qrcode
 from PIL.ImageQt import ImageQt
@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QListWidget, QPlainTextEdit
 
+from translations.labels import tr
 from ui.common import ask, box, button, label, row, size, yes
 
 
@@ -24,7 +25,7 @@ def dashboard(w):
     def tick():
         nonlocal last
         if not b:
-            link.setText(w.error or "Offline")
+            link.setText(tr(w, w.error or "Offline"))
             return
         if last != b.token:
             im = (
@@ -41,7 +42,7 @@ def dashboard(w):
         link.setText(
             socket.gethostname()
             + "   ·   "
-            + ("● Online" if w.server.started else "Starting")
+            + tr(w, "● Online" if w.server.started else "Starting")
             + "\n"
             + b.origin
             + "    PIN   "
@@ -51,7 +52,7 @@ def dashboard(w):
             "select count(*),coalesce(sum(size),0) from history where status='OK'"
         )[0]
         stats.setText(
-            f"{sum(bool(b.valid(k)) and time.monotonic() - d.get('seen', 0) < 6 for k, d in b.devices.copy().items())} devices       {count} files       {size(total)}"
+            f"{sum(bool(b.valid(k)) and time.monotonic() - d.get('seen', 0) < 6 for k, d in b.devices.copy().items())} {tr(w, 'devices')}       {count} {tr(w, 'files')}       {size(total)}"
         )
         speed.setText("\n".join(j.progress() for j in b.active) or "0 MB/s")
         recent.setText(
@@ -61,13 +62,18 @@ def dashboard(w):
                     "select direction,name,size,status from history order by rowid desc limit 4"
                 )
             )
-            or "No transfers yet"
+            or tr(w, "No transfers yet")
         )
 
     w.tick = tick
     tick()
     return box(
-        label("HTTP is unencrypted. Use trusted Wi-Fi only.", "warning"),
+        label(
+            "HTTPS · TLS"
+            if w.cfg.get("tls")
+            else "HTTP is unencrypted. Use trusted Wi-Fi only.",
+            "card" if w.cfg.get("tls") else "warning",
+        ),
         row(
             qr,
             box(
@@ -172,7 +178,7 @@ def devices(w):
             if d["allowed"] and time.monotonic() - d.get("seen", 0) > 6:
                 status = "Offline"
             items.addItem(
-                f"{status}   ·   {d['name']} ({d['kind']})   ·   {d['ip']}   ·   {d['time']}   ·   {d['count']} files   {size(d['bytes'])}"
+                f"{tr(w, status)}   ·   {d['name']} ({d['kind']})   ·   {d['ip']}   ·   {d['time']}   ·   {d['count']} {tr(w, 'files')}   {size(d['bytes'])}"
             )
         if old in keys:
             items.setCurrentRow(keys.index(old))
@@ -185,7 +191,7 @@ def devices(w):
         if a.startswith("Allow"):
             if a == "Allow storage" and not yes(
                 w,
-                "Allow browsing, downloading and adding files throughout My Storage over unencrypted HTTP?",
+                "Allow browsing, downloading and adding files throughout My Storage?",
             ):
                 return
 
