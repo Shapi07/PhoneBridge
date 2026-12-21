@@ -1,0 +1,112 @@
+import asyncio,time,secrets,socket,ipaddress
+from pathlib import Path
+from urllib.parse import quote,parse_qs
+from fastapi import FastAPI,Request,HTTPException,WebSocket,WebSocketDisconnect
+from fastapi.responses import StreamingResponse,FileResponse
+from fastapi.staticfiles import StaticFiles
+from core.transfer import Transfer
+from core.security import safe
+from core.network import interfaces
+
+WEB=Path(__file__).resolve().parents[1]/"web"
+
+async def small(r):
+    data=bytearray()
+    async for chunk in r.stream():
+        if len(data)+len(chunk)>16384:raise HTTPException(413)
+        data.extend(chunk)
+    return data.decode(errors="replace")
+
+class Bridge:
+    def __init__(self,folder:Path,host:str,db=None,pin=""):
+        self.folder,self.host,self.db=folder,host,db
+        self.net=interfaces()[host.split(":")[0]]
+        self.origin="http://"+host
+        self.devices={}
+        self.files={}
+        self.messages=[]
+        self.active=[]
+        self.blocked=set()
+        self.pin=pin
+        self.rotate()
+        self.fail=[]
+        self.app=FastAPI(openapi_url=None)
+        self.routes()
+    def rotate(self):
+        self.code=self.pin or f"{secrets.randbelow(1000000):06}"
+        self.token=secrets.token_urlsafe(24)
+        self.until=time.monotonic()+300
+    def valid(self,key,ip=None):
+        d=self.devices.get(key)
+        return d and d["allowed"] and d["expires"]>time.monotonic() and (not ip or d["ip"]==ip) and d["ip"] not in self.blocked
+    def routes(self):
+        app=self.app
+        @app.middleware("http")
+        async def guard(r:Request,call_next):
+            ip=r.client.host
+            if r.headers.get("host")!=self.host or ipaddress.ip_address(ip) not in self.net or ip in self.blocked or (r.method=="POST" and r.headers.get("origin")!=self.origin):
+                from fastapi.responses import Response
+                return Response(status_code=403)
+            res=await call_next(r)
+            for k,v in {"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'self'; connect-src 'self' ws://"+self.host+"; frame-ancestors 'none'; base-uri 'none'; form-action 'self'","Referrer-Policy":"same-origin"}.items():res.headers[k]=v
+            return res
+        @app.get("/")
+        def home():return FileResponse(WEB/"index.html")
+        app.mount("/web",StaticFiles(directory=WEB))
+        @app.post("/pair")
+        def pair(r:Request):
+            now=time.monotonic()
+            self.fail=[t for t in self.fail if now-t<60]
+            if len(self.fail)>=5 or len(self.devices)>=16:raise HTTPException(429)
+            if now>=self.until or r.headers.get("x-key") not in (self.token,self.code):
+                self.fail.append(now)
+                raise HTTPException(403)
+            key=secrets.token_urlsafe(32)
+            ua=r.headers.get("user-agent","")
+            kind=next((t for t in ("iPhone","iPad","Android","Windows") if t in ua),"Browser")
+            self.devices[key]=dict(ip=r.client.host,name=kind,kind=kind,allowed=False,expires=now+120,count=0,bytes=0,time=time.strftime("%H:%M:%S"))
+            return key
+        def auth(r,key=None):
+            key=key or r.headers.get("x-key")
+            if not self.valid(key,r.client.host):raise HTTPException(403)
+            return key
+        @app.post("/upload")
+        async def upload(r:Request,name:str):
+            key=auth(r)
+            if len(self.active)>=4:raise HTTPException(429)
+            try:
+                path=self.folder/safe(name)
+                size=int(r.headers["content-length"])
+                if size<0:raise ValueError
+            except (ValueError,KeyError):raise HTTPException(400)
+            return await Transfer(self,key,path,size,"↓").receive(r)
+        @app.post("/get/{ident}")
+        async def download(ident:str,r:Request):
+            key=auth(r,parse_qs(await small(r)).get("key",[None])[0])
+            path=self.files.get(ident)
+            if not path or not path.is_file():raise HTTPException(404)
+            if len(self.active)>=4:raise HTTPException(429)
+            job=Transfer(self,key,path,path.stat().st_size,"↑")
+            return StreamingResponse(job.stream(),media_type="application/octet-stream",headers={"Content-Length":str(job.size),"Content-Disposition":"attachment; filename*=UTF-8''"+quote(path.name)})
+        @app.post("/text")
+        async def message(r:Request):
+            value=await small(r)
+            key=auth(r)
+            self.messages.append(self.devices[key]["name"]+" · "+value)
+            self.messages=self.messages[-50:]
+        @app.post("/bye")
+        def bye(r:Request):self.devices.pop(auth(r),None)
+        @app.websocket("/live")
+        async def live(ws:WebSocket):
+            if ws.headers.get("origin")!=self.origin or ws.headers.get("host")!=self.host:return await ws.close()
+            await ws.accept()
+            try:
+                key=await asyncio.wait_for(ws.receive_text(),8)
+                while (d:=self.devices.get(key)) and d["expires"]>time.monotonic() and d["ip"]==ws.client.host:
+                    data={"pending":True}
+                    if self.valid(key):
+                        data=dict(pc=socket.gethostname(),files={k:p.name for k,p in self.files.copy().items()},messages=self.messages,progress=[j.progress() for j in self.active if j.key==key])
+                    await ws.send_json(data)
+                    await asyncio.sleep(.6)
+                await ws.close(4001)
+            except (WebSocketDisconnect,TimeoutError,OSError):return

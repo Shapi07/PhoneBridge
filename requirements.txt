@@ -1,0 +1,16 @@
+PySide6-Essentials
+fastapi
+uvicorn
+websockets
+aiofiles
+qrcode
+pillow
+psutil
+pytest
+httpx
+pyinstaller
+ruff
+PySide6-Addons
+pillow-heif
+pyqtgraph
+imageio-ffmpeg
