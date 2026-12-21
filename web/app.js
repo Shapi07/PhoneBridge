@@ -60,12 +60,28 @@ async function upload(files){
  try{
  for(const f of files){
  if(stop)break
+ const hash=sha256.create()
+ for(let offset=0;offset<f.size;offset+=1048576){
+   if(stop)throw Error('Cancelled')
+   $('#rate').textContent='SHA-256 · '+f.name
+   $('progress').value=offset/f.size
+   const slice=f.slice(offset,offset+1048576)
+   const chunk=await new Promise((resolve,reject)=>{
+     const reader=new FileReader()
+     reader.onload=()=>resolve(reader.result)
+     reader.onerror=()=>reject(reader.error)
+     reader.readAsArrayBuffer(slice)
+   })
+   hash.update(new Uint8Array(chunk))
+ }
+ if(stop)throw Error('Cancelled')
  let start=performance.now()
  $('#rate').textContent=f.name
  await new Promise((ok,fail)=>{
  const x=job=new XMLHttpRequest()
  x.open('POST','/upload?name='+enc(f.name)+'&folder='+enc(folder))
  x.setRequestHeader('X-Key',key)
+ x.setRequestHeader('X-SHA256',hash.hex())
  x.upload.onprogress=e=>{
  let v=e.loaded*1000/Math.max(1,performance.now()-start)
  $('progress').value=e.loaded/Math.max(1,f.size)

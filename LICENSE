@@ -1,0 +1,10 @@
+PhoneBridge 1.0.0
+
+No public redistribution license has been selected for the original application code.
+Third-party software remains subject to its own license terms.
+
+The bundled js-sha256 notice is in web/sha256-LICENSE.txt.
+The Windows build includes Qt for Python (PySide6), FFmpeg from imageio-ffmpeg
+and FFprobe from @ffprobe-installer/win32-x64, among other dependencies.
+Before redistributing binaries, review the applicable terms, notices and
+corresponding source requirements for the specific builds in use.

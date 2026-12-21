@@ -77,6 +77,8 @@ class Transfer:
                         self.done += len(chunk)
             if (
                 self.done != self.size
+                or request.headers.get("x-sha256", self.hash.hexdigest())
+                != self.hash.hexdigest()
                 or await asyncio.to_thread(digest, tmp) != self.hash.hexdigest()
             ):
                 raise HTTPException(422, "Integrity error")

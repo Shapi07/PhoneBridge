@@ -60,3 +60,16 @@ def test_storage_root_link(tmp_path):
         pytest.skip("Junction blocked by Windows sandbox")
     with pytest.raises(ValueError):
         Library(link, Store(tmp_path / "db"))
+
+
+def test_sender_checksum(tmp_path):
+    b = Bridge(tmp_path, "127.0.0.1:8030")
+    h = {"origin": b.origin, "x-key": b.code}
+    with TestClient(b.app, base_url=b.origin, client=("127.0.0.1", 100)) as c:
+        k = c.post("/pair", headers=h).json()
+        b.devices[k]["allowed"] = True
+        h.update({"x-key": k, "x-sha256": "0" * 64})
+        assert (
+            c.post("/upload?name=x", content=b"changed", headers=h).status_code == 422
+        )
+        assert list(tmp_path.iterdir()) == []

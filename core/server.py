@@ -197,6 +197,7 @@ class Bridge:
                     and d["expires"] > time.monotonic()
                     and d["ip"] == ws.client.host
                 ):
+                    d["seen"] = time.monotonic()
                     data = {"pending": True}
                     if self.valid(key):
                         data = dict(

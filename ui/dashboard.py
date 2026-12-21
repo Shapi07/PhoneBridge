@@ -1,3 +1,4 @@
+import time
 import socket
 
 import qrcode
@@ -50,7 +51,7 @@ def dashboard(w):
             "select count(*),coalesce(sum(size),0) from history where status='OK'"
         )[0]
         stats.setText(
-            f"{sum(bool(b.valid(k)) for k in b.devices.copy())} devices       {count} files       {size(total)}"
+            f"{sum(bool(b.valid(k)) and time.monotonic() - d.get('seen', 0) < 6 for k, d in b.devices.copy().items())} devices       {count} files       {size(total)}"
         )
         speed.setText("\n".join(j.progress() for j in b.active) or "0 MB/s")
         recent.setText(
@@ -168,6 +169,8 @@ def devices(w):
                 if b.valid(k)
                 else "Pending"
             )
+            if d["allowed"] and time.monotonic() - d.get("seen", 0) > 6:
+                status = "Offline"
             items.addItem(
                 f"{status}   ·   {d['name']} ({d['kind']})   ·   {d['ip']}   ·   {d['time']}   ·   {d['count']} files   {size(d['bytes'])}"
             )
@@ -185,7 +188,6 @@ def devices(w):
                 "Allow browsing, downloading and adding files throughout My Storage over unencrypted HTTP?",
             ):
                 return
-            import time
 
             d.update(
                 allowed=True,
